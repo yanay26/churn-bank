@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+.DS_Store
+catboost_info/
+*.egg-info/
+
+# данные, модели и результаты запусков в Git не храним
+data/*
+models/*
+runs/*
+!data/.gitkeep
+!models/.gitkeep
+!runs/.gitkeep
