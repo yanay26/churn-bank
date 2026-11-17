@@ -1,14 +1,20 @@
 # Команды для администратора:
-#   python -m churn.cli compare  — только сравнить модели
-#   python -m churn.cli train    — сравнить, выбрать лучшую, отобрать признаки и сохранить модель
-#   python -m churn.cli predict data/файл.csv  — прогноз по файлу (проверка без интерфейса)
+#   python -m churn.cli compare                  — только сравнить модели
+#   python -m churn.cli train                    — обучить, выбрать лучшую модель и сохранить её
+#   python -m churn.cli predict data/файл.csv    — прогноз по файлу (проверка без интерфейса)
+#   python -m churn.cli create-user ЛОГИН        — создать пользователя (пароль спросит отдельно)
+#   python -m churn.cli list-users               — список пользователей
 from __future__ import annotations
 
 import argparse
+import getpass
+from pathlib import Path
 
 from churn.config import load_config, resolve_path
 from churn.core.scoring import explain_client, load_bundle, score_clients
 from churn.core.train import compare_models, load_training_data, train_final
+from churn.db import crud
+from churn.db.session import session_scope
 from churn.domain.schema import read_table, validate_clients
 
 
@@ -17,6 +23,14 @@ def cmd_compare(cfg: dict) -> None:
     results = compare_models(parts, features, cats, cfg)
     best = results[0]
     print(f"\nЛучшая по {cfg['selection_metric']}: {best['model_name']} ({best['balancing']})")
+
+
+# Обучение + запись в историю, чтобы во вкладке «История» было видно, когда менялась модель
+def cmd_train(cfg: dict) -> None:
+    report = train_final(cfg)
+    with session_scope() as s:
+        crud.add_run(s, None, "обучение", Path(cfg["train_file"]).name, report["model"],
+                     n_clients=report["clients"], pr_auc=report["metrics"]["pr_auc"])
 
 
 def cmd_predict(cfg: dict, path: str) -> None:
@@ -44,18 +58,42 @@ def cmd_predict(cfg: dict, path: str) -> None:
         print(f"  {it['text']:<32} {it['pp']:+.1f} п.п.")
 
 
+def cmd_create_user(username: str, role: str) -> None:
+    password = getpass.getpass("Пароль (не короче 8 символов, при вводе не отображается): ")
+    if password != getpass.getpass("Повторите пароль: "):
+        print("Пароли не совпадают")
+        return
+    with session_scope() as s:
+        user = crud.create_user(s, username, password, role)
+        print(f"Создан пользователь {user.username} ({user.role})")
+
+
+def cmd_list_users() -> None:
+    with session_scope() as s:
+        for u in crud.list_users(s):
+            print(f"{u.id:>3}  {u.username:<20} {u.role:<8} {'активен' if u.is_active else 'отключён'}")
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Обучение моделей прогноза оттока")
-    parser.add_argument("command", choices=["compare", "train", "predict"])
-    parser.add_argument("file", nargs="?", help="файл с клиентами для команды predict")
+    parser = argparse.ArgumentParser(description="Система прогнозирования оттока клиентов банка")
+    parser.add_argument("command", choices=["compare", "train", "predict", "create-user", "list-users"])
+    parser.add_argument("arg", nargs="?", help="файл для predict или логин для create-user")
+    parser.add_argument("--role", default="analyst", choices=crud.ROLES, help="роль для create-user")
     args = parser.parse_args()
     cfg = load_config()
+
     if args.command == "compare":
         cmd_compare(cfg)
     elif args.command == "train":
-        train_final(cfg)
+        cmd_train(cfg)
+    elif args.command == "predict":
+        cmd_predict(cfg, args.arg or "data/new_clients.csv")
+    elif args.command == "create-user":
+        if not args.arg:
+            parser.error("укажите логин: python -m churn.cli create-user ЛОГИН")
+        cmd_create_user(args.arg, args.role)
     else:
-        cmd_predict(cfg, args.file or cfg["train_file"])
+        cmd_list_users()
 
 
 if __name__ == "__main__":

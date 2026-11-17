@@ -187,6 +187,7 @@ def train_final(cfg: dict, log=print) -> dict:
     report.update({
         "model": final["model_name"], "balancing": final["balancing"], "threshold": final["threshold"],
         "metrics": final["metrics"], "features": keep, "dropped_features": dropped,
+        "clients": int(sum(len(v) for v in parts.values())),
         "trained_at": datetime.now().isoformat(timespec="seconds"),
     })
 
