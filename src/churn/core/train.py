@@ -201,4 +201,10 @@ def train_final(cfg: dict, log=print) -> dict:
     with open(folder / "report.json", "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=1)
     log(f"Модель сохранена: {folder / 'model.joblib'}")
+
+    # тестовые клиенты без факта ухода: их модель не видела, на них удобно показывать систему
+    demo = parts["test"].drop(columns=[cfg["target_column"]])
+    demo_path = resolve_path(cfg, "data") / "new_clients.csv"
+    demo.to_csv(demo_path)
+    log(f"Файл для демонстрации: {demo_path} ({len(demo)} клиентов)")
     return report
