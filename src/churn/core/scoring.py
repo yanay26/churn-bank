@@ -109,7 +109,30 @@ def make_summary(scored: pd.DataFrame, sv: pd.DataFrame, df: pd.DataFrame, cfg: 
     return {
         "clients": n, "expected_churn": expected, "expected_share": expected / n,
         "groups": groups, "balance_at_risk": at_risk, "importance": importance,
+        "analysis": analysis(scored, df, cfg),
     }
+
+
+# «Анализ данных»: средняя вероятность ухода по сегментам и корреляции признаков с ней.
+# Факта ухода в новых данных нет, поэтому смотрим на прогноз модели
+def analysis(scored: pd.DataFrame, df: pd.DataFrame, cfg: dict) -> dict:
+    p = scored["probability"].reindex(df.index)
+    segments = []
+    for f in cfg.get("analysis_segments", []):
+        if f not in df.columns:
+            continue
+        labels = df[f].map(lambda v: factor_text(f, v, cfg, binned=True))
+        g = pd.DataFrame({"label": labels, "p": p, "order": df[f]}).groupby("label")
+        table = g.agg(count=("p", "size"), mean_p=("p", "mean"), order=("order", "min")).sort_values("order")
+        segments.append({
+            "feature": f, "name": cfg["feature_names"].get(f, f),
+            "rows": [{"label": k, "count": int(r["count"]), "mean_p": float(r["mean_p"])} for k, r in table.iterrows()],
+        })
+
+    nums = [f for f in cfg["feature_names"] if f in df.columns and f not in cfg["categorical"]]
+    corr = df[nums].assign(probability=p).corr().fillna(0).round(2)
+    names = [cfg["feature_names"][f] for f in nums] + ["Вероятность ухода"]
+    return {"segments": segments, "corr": {"names": names, "values": corr.values.tolist()}}
 
 
 # Объяснение по одному клиенту в процентных пунктах вероятности.
@@ -125,8 +148,13 @@ def explain_client(client_id: str, scored: pd.DataFrame, sv: pd.DataFrame, df: p
         {"feature": f, "text": factor_text(f, df.loc[client_id, f], cfg), "pp": float(row[f] * scale * 100)}
         for f in row.abs().sort_values(ascending=False).index
     ]
+    group = scored.loc[client_id, "risk_group"]
+    factor = scored.loc[client_id, "main_factor"]
+    actions = cfg.get("factor_actions", {})
+    action = None if group == "низкий" else actions.get(factor, actions.get("по умолчанию"))
     return {
-        "client_id": client_id, "probability": p, "base": base,
-        "risk_group": scored.loc[client_id, "risk_group"], "value": scored.loc[client_id, "value"],
-        "main_factor": scored.loc[client_id, "main_factor"], "contributions": items,
+        "client_id": client_id, "probability": p, "base": base, "risk_group": group,
+        "value": scored.loc[client_id, "value"], "main_factor": factor, "action": action,
+        "balance": float(df.loc[client_id, cfg["value"]["column"]]) if cfg["value"]["column"] in df.columns else None,
+        "contributions": items,
     }
