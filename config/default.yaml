@@ -47,7 +47,7 @@ feature_names:
 split:
   test_size: 0.2               # 20 % клиентов откладываем для итоговой проверки
   val_size: 0.2                # ещё 20 % от оставшихся для подбора порога и калибровки
-balancing: weights             # weights (веса классов), smote или both (сравнить оба способа)
+balancing: both                # weights (веса классов), smote или both (сравнить оба способа)
 selection_metric: pr_auc       # по какой метрике выбирается лучшая модель
 min_feature_importance: 0.01   # признаки с меньшим средним вкладом по SHAP исключаются
 calibration: sigmoid           # приводит оценки модели к реальным вероятностям
