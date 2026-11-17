@@ -1,0 +1,76 @@
+# Настройки системы. Всё, что зависит от данных банка и бизнеса, меняем здесь, а не в коде.
+seed: 42
+
+# Файл с размеченными данными для обучения моделей
+train_file: data/Churn_Modelling.csv
+
+# Колонки входного файла
+id_column: CustomerId          # номер клиента
+target_column: Exited          # факт ухода: 1 ушёл, 0 остался (нужен только для обучения)
+drop_columns: [RowNumber, Surname]   # служебные и персональные данные, удаляются при загрузке
+
+# Группы признаков (таблица 2 главы 1). Если колонки нет в файле, она просто пропускается.
+# Новые данные банка добавляются сюда без изменения кода.
+feature_groups:
+  socio_demographic: [Age, Gender, Geography, Tenure]
+  financial: [Balance, EstimatedSalary, CreditScore]
+  product: [NumOfProducts, HasCrCard]
+  behavioral: [IsActiveMember]
+  digital: []
+  communication: []
+
+# Текстовые колонки (CatBoost работает с ними сам, для остальных моделей они кодируются)
+categorical: [Geography, Gender]
+
+# Названия групп и признаков для интерфейса
+group_names:
+  socio_demographic: социально-демографические
+  financial: финансовые
+  product: продуктовые
+  behavioral: поведенческие
+  digital: цифровые
+  communication: коммуникационные
+
+feature_names:
+  Age: Возраст
+  Gender: Пол
+  Geography: Страна
+  Tenure: Срок обслуживания
+  Balance: Остаток на счетах
+  EstimatedSalary: Оценочный доход
+  CreditScore: Кредитный рейтинг
+  NumOfProducts: Число продуктов
+  HasCrCard: Кредитная карта
+  IsActiveMember: Активность клиента
+
+# Обучение
+split:
+  test_size: 0.2               # 20 % клиентов откладываем для итоговой проверки
+  val_size: 0.2                # ещё 20 % от оставшихся для подбора порога и калибровки
+balancing: weights             # weights (веса классов), smote или both (сравнить оба способа)
+selection_metric: pr_auc       # по какой метрике выбирается лучшая модель
+min_feature_importance: 0.01   # признаки с меньшим средним вкладом по SHAP исключаются
+calibration: sigmoid           # приводит оценки модели к реальным вероятностям
+
+# Группы риска по вероятности ухода
+risk:
+  high_threshold: 0.50         # от 50 % и выше: высокий риск
+  medium_threshold: 0.30       # от 30 % до 50 %: средний, ниже 30 %: низкий
+
+# Ценность клиента по остатку на счетах (в денежных единицах датасета)
+value:
+  column: Balance
+  medium_from: 50000           # от 50 000: средняя ценность
+  high_from: 125000            # от 125 000: высокая ценность, ниже 50 000: низкая
+
+# Признаки, которые не показываются как «главный фактор риска» в таблице клиентов
+# (на них банк повлиять не может). В объяснении по клиенту они остаются.
+main_factor_skip: [Gender, Geography]
+
+auth:
+  token_expire_minutes: 480    # сколько действует вход, 480 минут = 8 часов
+
+paths:
+  data: data
+  models: models
+  runs: runs
