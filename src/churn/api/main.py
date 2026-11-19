@@ -1,17 +1,18 @@
 # Сервер FastAPI: вход, прогноз, клиенты, объяснения, «О модели», история
 # Запуск: uvicorn churn.api.main:app --reload
-# Проверка в браузере: http://127.0.0.1:8000/docs
+# Интерфейс: http://127.0.0.1:8000   Проверка API: http://127.0.0.1:8000/docs
 import json
 from functools import lru_cache
 
 import pandas as pd
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from churn.api.deps import create_access_token, get_current_user, get_db
-from churn.config import load_config, resolve_path
+from churn.config import ROOT, load_config, resolve_path
 from churn.core.scoring import explain_client, load_bundle
 from churn.core.service import display_table, load_run, run_forecast
 from churn.db import crud
@@ -101,8 +102,9 @@ def open_run(run_id: int, user: User = Depends(get_current_user), db: Session = 
     return payload
 
 
-# Фильтры таблицы клиентов: группа риска, главный фактор, поиск по номеру клиента
-def filter_clients(scored: pd.DataFrame, risk_group=None, factor=None, q=None) -> pd.DataFrame:
+# Фильтры таблицы клиентов: группа риска, главный фактор, поиск по номеру клиента.
+# sort: priority (как посчитано, вероятность × ценность) или probability (по вероятности ухода)
+def filter_clients(scored: pd.DataFrame, risk_group=None, factor=None, q=None, sort="priority") -> pd.DataFrame:
     mask = pd.Series(True, index=scored.index)
     if risk_group:
         mask &= scored["risk_group"] == risk_group
@@ -110,15 +112,18 @@ def filter_clients(scored: pd.DataFrame, risk_group=None, factor=None, q=None) -
         mask &= scored["main_factor"] == factor
     if q:
         mask &= scored.index.astype(str).str.contains(q.strip(), regex=False)
-    return scored[mask]
+    part = scored[mask]
+    if sort == "probability":
+        part = part.sort_values("probability", ascending=False)
+    return part
 
 
 @app.get("/runs/{run_id}/clients")
 def clients(run_id: int, risk_group: str | None = None, factor: str | None = None, q: str | None = None,
-            page: int = 1, page_size: int = 10,
+            sort: str = "priority", page: int = 1, page_size: int = 10,
             user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     scored = run_data(own_run(db, run_id, user).result_dir)["scored"]
-    part = filter_clients(scored, risk_group, factor, q)
+    part = filter_clients(scored, risk_group, factor, q, sort)
     page, page_size = max(page, 1), min(max(page_size, 1), 100)
     rows = part.iloc[(page - 1) * page_size: page * page_size]
     return {
@@ -140,9 +145,13 @@ def explain(run_id: int, client_id: str, user: User = Depends(get_current_user),
 # Скачать список клиентов (с теми же фильтрами, что в таблице)
 @app.get("/runs/{run_id}/download")
 def download(run_id: int, risk_group: str | None = None, factor: str | None = None, q: str | None = None,
-             user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+             sort: str = "priority", user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     run = own_run(db, run_id, user)
-    part = filter_clients(run_data(run.result_dir)["scored"], risk_group, factor, q)
+    part = filter_clients(run_data(run.result_dir)["scored"], risk_group, factor, q, sort)
     csv = display_table(part).to_csv(encoding="utf-8-sig").encode("utf-8-sig")
     return Response(csv, media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="clients_run_{run.id}.csv"'})
+
+
+# Интерфейс (папка frontend). Подключается последним, чтобы не перекрывать адреса API выше
+app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True), name="frontend")

@@ -64,7 +64,7 @@ def evaluate(y, p, threshold: float) -> dict:
     }
 
 
-# Обучает одну модель и оценивает её на тесте
+# Обучает одну модель и оценивает её на проверочной и тестовой частях
 def train_one(name: str, parts: dict, features: list, cats: list, cfg: dict, balancing: str) -> dict:
     target = cfg["target_column"]
     X = {k: v[features] for k, v in parts.items()}
@@ -77,7 +77,10 @@ def train_one(name: str, parts: dict, features: list, cats: list, cfg: dict, bal
     p_test = calibrate(predict_raw(model, X["test"], cats), cal)
     return {
         "model_name": name, "balancing": balancing, "model": model, "calibration": cal,
-        "threshold": threshold, "seconds": seconds, "p_test": p_test,
+        "threshold": threshold, "seconds": seconds, "p_val": p_val, "p_test": p_test,
+        # по проверочной части сравниваем модели
+        "val_metrics": evaluate(y["val"], p_val, threshold),
+        # по тестовой части даём итоговую оценку выбранной модели
         "metrics": evaluate(y["test"], p_test, threshold),
     }
 
@@ -89,12 +92,12 @@ def compare_models(parts: dict, features: list, cats: list, cfg: dict, log=print
     for balancing in methods:
         for name in cfg.get("models", MODEL_NAMES):
             r = train_one(name, parts, features, cats, cfg, balancing)
-            m = r["metrics"]
+            m = r["val_metrics"]
             log(f"{name:<20} {balancing:<8} PR-AUC {m['pr_auc']:.3f}  ROC-AUC {m['roc_auc']:.3f}  "
                 f"F1 {m['f1']:.3f}  {r['seconds']:.1f} с")
             results.append(r)
     key = cfg["selection_metric"]
-    return sorted(results, key=lambda r: r["metrics"][key], reverse=True)
+    return sorted(results, key=lambda r: r["val_metrics"][key], reverse=True)
 
 
 # Финальное обучение
@@ -126,12 +129,14 @@ def _thin(x, y, n=60) -> list:
 # Данные для вкладки «О модели»: кривые, калибровка, вклад признаков
 def build_report(results: list, final: dict, parts: dict, features: list, cats: list, cfg: dict, background) -> dict:
     y_test = parts["test"][cfg["target_column"]]
+    y_val = parts["val"][cfg["target_column"]]
     curves = {}
     for r in results:
         if r["balancing"] != final["balancing"]:
             continue
-        prec, rec, _ = precision_recall_curve(y_test, r["p_test"])
-        fpr, tpr, _ = roc_curve(y_test, r["p_test"])
+        # кривые строим на проверочной части, как и таблицу сравнения
+        prec, rec, _ = precision_recall_curve(y_val, r["p_val"])
+        fpr, tpr, _ = roc_curve(y_val, r["p_val"])
         curves[r["model_name"]] = {"pr": _thin(rec[::-1], prec[::-1]), "roc": _thin(fpr, tpr)}
 
     frac, mean_pred = calibration_curve(y_test, final["p_test"], n_bins=10, strategy="quantile")
@@ -150,7 +155,7 @@ def build_report(results: list, final: dict, parts: dict, features: list, cats: 
 
     return {
         "comparison": [
-            {"model": r["model_name"], "balancing": r["balancing"], "seconds": round(r["seconds"], 2), **r["metrics"]}
+            {"model": r["model_name"], "balancing": r["balancing"], "seconds": round(r["seconds"], 2), **r["val_metrics"]}
             for r in results
         ],
         "curves": curves,
@@ -159,6 +164,8 @@ def build_report(results: list, final: dict, parts: dict, features: list, cats: 
         "swarm": swarm,
         "test_size": int(len(y_test)),
         "test_churned": int(y_test.sum()),
+        "val_size": int(len(y_val)),
+        "val_churned": int(y_val.sum()),
     }
 
 

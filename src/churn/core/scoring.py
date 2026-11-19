@@ -53,6 +53,28 @@ def factor_text(feature: str, value, cfg: dict, binned: bool = False) -> str:
     return f"{label}: {value}"
 
 
+# Проверка одного условия правила: точное значение или сравнение строкой («>= 125000»)
+def _match(actual, cond) -> bool:
+    if isinstance(cond, str) and cond[:1] in "<>=":
+        op, num = cond.split()
+        num = float(num)
+        return {">=": actual >= num, ">": actual > num, "<=": actual <= num, "<": actual < num, "==": actual == num}[op]
+    return actual == cond
+
+
+# Рекомендация по первому подходящему правилу из config/recommendations.yaml.
+# Текст берётся для группы риска клиента: high (высокий) или medium (средний)
+def recommend(x_row: pd.Series, probability: float, value: str, group: str, cfg: dict):
+    key = {"высокий": "high", "средний": "medium"}.get(group)
+    if key is None:
+        return None
+    data = {**x_row.to_dict(), "probability": probability, "value": value}
+    for rule in cfg.get("recommendations", []):
+        if key in rule and all(k in data and _match(data[k], c) for k, c in rule["when"].items()):
+            return rule[key]
+    return None
+
+
 # Главный фактор: признак с наибольшим положительным вкладом, кроме тех, на которые банк не влияет
 def main_factor(sv_row: pd.Series, x_row: pd.Series, cfg: dict) -> str:
     allowed = sv_row.drop(labels=[f for f in cfg.get("main_factor_skip", []) if f in sv_row.index])
@@ -150,11 +172,11 @@ def explain_client(client_id: str, scored: pd.DataFrame, sv: pd.DataFrame, df: p
     ]
     group = scored.loc[client_id, "risk_group"]
     factor = scored.loc[client_id, "main_factor"]
-    actions = cfg.get("factor_actions", {})
-    action = None if group == "низкий" else actions.get(factor, actions.get("по умолчанию"))
+    value = scored.loc[client_id, "value"]
+    action = recommend(df.loc[client_id], p, value, group, cfg)
     return {
         "client_id": client_id, "probability": p, "base": base, "risk_group": group,
-        "value": scored.loc[client_id, "value"], "main_factor": factor, "action": action,
+        "value": value, "main_factor": factor, "action": action,
         "balance": float(df.loc[client_id, cfg["value"]["column"]]) if cfg["value"]["column"] in df.columns else None,
         "contributions": items,
     }

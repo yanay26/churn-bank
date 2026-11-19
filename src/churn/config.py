@@ -8,14 +8,19 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]  # корень проекта (папка churn-bank)
 DEFAULT_CONFIG = ROOT / "config" / "default.yaml"
+RECOMMENDATIONS = ROOT / "config" / "recommendations.yaml"
 
 load_dotenv(ROOT / ".env")  # секретный ключ и адрес базы данных
 
 
-# Читает файл настроек и возвращает словарь
+# Читает файл настроек и справочник рекомендаций, возвращает один словарь
 def load_config(path=None) -> dict:
     with open(path or DEFAULT_CONFIG, encoding="utf-8") as f:
-        return yaml.safe_load(f)
+        cfg = yaml.safe_load(f)
+    if RECOMMENDATIONS.exists():
+        with open(RECOMMENDATIONS, encoding="utf-8") as f:
+            cfg["recommendations"] = yaml.safe_load(f)["recommendations"]
+    return cfg
 
 
 # Путь к папке или файлу из конфига. Относительные пути считаются от корня проекта
