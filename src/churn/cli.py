@@ -1,14 +1,17 @@
 # Команды для администратора:
 #   python -m churn.cli compare                  — только сравнить модели
-#   python -m churn.cli train                    — обучить, выбрать лучшую модель и сохранить её
+#   python -m churn.cli train                    — обучить, выбрать лучшую модель, сохранить её и записать в базу
 #   python -m churn.cli predict data/файл.csv    — прогноз по файлу (проверка без интерфейса)
-#   python -m churn.cli create-user ЛОГИН        — создать пользователя (пароль спросит отдельно)
+#   python -m churn.cli create-user ЛОГИН --role admin   — создать пользователя (роль: analyst, manager, admin;
+#                                                  пароль спросит отдельно). Так создаётся первый администратор,
+#                                                  остальных удобнее заводить во вкладке «Пользователи»
 #   python -m churn.cli list-users               — список пользователей
+#   python -m churn.cli list-models              — список обученных моделей
 from __future__ import annotations
 
 import argparse
 import getpass
-from pathlib import Path
+from datetime import datetime
 
 from churn.config import load_config, resolve_path
 from churn.core.scoring import explain_client, load_bundle, score_clients
@@ -25,12 +28,14 @@ def cmd_compare(cfg: dict) -> None:
     print(f"\nЛучшая по {cfg['selection_metric']}: {best['model_name']} ({best['balancing']})")
 
 
-# Обучение + запись в историю, чтобы во вкладке «История» было видно, когда менялась модель
+# Обучение + запись модели в базу: новая модель становится действующей
 def cmd_train(cfg: dict) -> None:
     report = train_final(cfg)
     with session_scope() as s:
-        crud.add_run(s, None, "обучение", Path(cfg["train_file"]).name, report["model"],
-                     n_clients=report["clients"], pr_auc=report["metrics"]["pr_auc"])
+        m = report["metrics"]
+        model = crud.add_model(s, report["model"], report.get("balancing"), report.get("threshold"),
+                               m.get("pr_auc"), m.get("roc_auc"), datetime.fromisoformat(report["trained_at"]))
+        print(f"Модель № {model.id} записана в базу и стала действующей")
 
 
 def cmd_predict(cfg: dict, path: str) -> None:
@@ -68,17 +73,31 @@ def cmd_create_user(username: str, role: str) -> None:
         print(f"Создан пользователь {user.username} ({user.role})")
 
 
+def cmd_set_role(username: str, role: str) -> None:
+    with session_scope() as s:
+        user = crud.set_role(s, username, role)
+        print(f"Пользователь {user.username} теперь {user.role}")
+
+
 def cmd_list_users() -> None:
     with session_scope() as s:
         for u in crud.list_users(s):
             print(f"{u.id:>3}  {u.username:<20} {u.role:<8} {'активен' if u.is_active else 'отключён'}")
 
 
+def cmd_list_models() -> None:
+    with session_scope() as s:
+        for m in crud.list_models(s):
+            pr = f"{m.pr_auc:.3f}" if m.pr_auc is not None else "—"
+            print(f"{m.id:>3}  {m.trained_at:%d.%m.%Y %H:%M}  {m.algorithm:<20} {m.balancing or '—':<8} "
+                  f"PR-AUC {pr}  {'действующая' if m.is_active else ''}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Система прогнозирования оттока клиентов банка")
-    parser.add_argument("command", choices=["compare", "train", "predict", "create-user", "list-users"])
-    parser.add_argument("arg", nargs="?", help="файл для predict или логин для create-user")
-    parser.add_argument("--role", default="analyst", choices=crud.ROLES, help="роль для create-user")
+    parser.add_argument("command", choices=["compare", "train", "predict", "create-user", "set-role", "list-users", "list-models"])
+    parser.add_argument("arg", nargs="?", help="файл для predict или логин для create-user и set-role")
+    parser.add_argument("--role", default="analyst", choices=crud.ROLES, help="роль для create-user и set-role")
     args = parser.parse_args()
     cfg = load_config()
 
@@ -92,8 +111,14 @@ def main() -> None:
         if not args.arg:
             parser.error("укажите логин: python -m churn.cli create-user ЛОГИН")
         cmd_create_user(args.arg, args.role)
-    else:
+    elif args.command == "set-role":
+        if not args.arg:
+            parser.error("укажите логин: python -m churn.cli set-role ЛОГИН --role admin")
+        cmd_set_role(args.arg, args.role)
+    elif args.command == "list-users":
         cmd_list_users()
+    else:
+        cmd_list_models()
 
 
 if __name__ == "__main__":

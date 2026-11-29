@@ -17,12 +17,13 @@
         <span>Прогноз оттока клиентов</span>
       </div>
       <nav class="nav" aria-label="Меню">
-        <a href="#main" data-page="main">Главная</a>
-        <a href="#model" data-page="model">О модели</a>
-        <a href="#history" data-page="history">История</a>
+        <a href="#main" data-page="main" data-roles="admin analyst">Главная</a>
+        <a href="#model" data-page="model" data-roles="admin analyst">О модели</a>
+        <a href="#history" data-page="history" data-roles="admin analyst manager">История</a>
+        <a href="#users" data-page="users" data-roles="admin">Пользователи</a>
       </nav>
       <div class="user">
-        <span id="username"></span>
+        <span id="username"></span><span id="userrole" class="badge no"></span>
         <button type="button" id="logout" class="link-btn">Выйти</button>
       </div>
     </div>

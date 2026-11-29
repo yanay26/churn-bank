@@ -1,8 +1,9 @@
-// Интерфейс системы: вход, главная, «О модели», «История». Данные приходят от сервера FastAPI
+// Интерфейс системы: вход, главная, «О модели», «История», «Пользователи». Данные приходят от сервера FastAPI
 
 const state = {
   token: localStorage.getItem("token"),
   username: localStorage.getItem("username"),
+  role: localStorage.getItem("role"),   // analyst, manager или admin
   runId: localStorage.getItem("runId"),
   run: null,           // итоги текущего прогноза
   file: null,          // выбранный файл
@@ -44,11 +45,11 @@ function query(params) {
 
 // Скачивание файла с токеном: обычная ссылка не передаёт заголовок авторизации
 async function download(runId, params) {
-  const resp = await api(`/runs/${runId}/download?${query(params)}`, { raw: true });
+  const resp = await api(`/forecasts/${runId}/download?${query(params)}`, { raw: true });
   const url = URL.createObjectURL(await resp.blob());
   const a = document.createElement("a");
   a.href = url;
-  a.download = `clients_run_${runId}.csv`;
+  a.download = `clients_forecast_${runId}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -56,8 +57,8 @@ async function download(runId, params) {
 // ---------- Вход и выход ----------
 
 function logout() {
-  ["token", "username", "runId"].forEach((k) => localStorage.removeItem(k));
-  Object.assign(state, { token: null, username: null, runId: null, run: null, model: null });
+  ["token", "username", "role", "runId"].forEach((k) => localStorage.removeItem(k));
+  Object.assign(state, { token: null, username: null, role: null, runId: null, run: null, model: null });
   location.hash = "#login";
   render();
 }
@@ -85,9 +86,11 @@ function renderLogin() {
       const res = await api("/auth/login", { method: "POST", body });
       state.token = res.access_token;
       state.username = res.username;
+      state.role = res.role;
       localStorage.setItem("token", res.access_token);
       localStorage.setItem("username", res.username);
-      location.hash = "#main";
+      localStorage.setItem("role", res.role);
+      location.hash = "#" + startPage();
     } catch (err) {
       $("#login-error").textContent = err.message;
     }
@@ -100,7 +103,7 @@ async function renderMain() {
   view.innerHTML = `<div class="page">${uploadCard()}<div id="results" class="results"></div></div>`;
   bindUpload();
   if (!state.run && state.runId) {
-    try { state.run = await api(`/runs/${state.runId}`); } catch (e) { state.runId = null; localStorage.removeItem("runId"); }
+    try { state.run = await api(`/forecasts/${state.runId}`); } catch (e) { state.runId = null; localStorage.removeItem("runId"); }
   }
   if (state.run) renderResults();
 }
@@ -157,8 +160,8 @@ function bindUpload() {
     const form = new FormData();
     form.append("file", state.file);
     try {
-      state.run = await api("/runs", { method: "POST", body: form });
-      state.runId = String(state.run.run_id);
+      state.run = await api("/forecasts", { method: "POST", body: form });
+      state.runId = String(state.run.forecast_id);
       localStorage.setItem("runId", state.runId);
       Object.assign(state, { file: null, page: 1, selected: null, filters: { risk_group: "", factor: "", q: "", sort: "priority" } });
       renderMain();
@@ -254,7 +257,7 @@ async function loadClients() {
   const box = $("#clients");
   let data;
   try {
-    data = await api(`/runs/${state.runId}/clients?${query({ ...state.filters, page: state.page, page_size: state.pageSize })}`);
+    data = await api(`/forecasts/${state.runId}/clients?${query({ ...state.filters, page: state.page, page_size: state.pageSize })}`);
   } catch (e) { box.innerHTML = `<div class="error">${esc(e.message)}</div>`; return; }
 
   // варианты фильтра по фактору приходят с сервера
@@ -302,7 +305,7 @@ async function showExplain(id, scroll = true) {
   document.querySelectorAll("#clients tr.click").forEach((tr) => tr.classList.toggle("selected", tr.dataset.id === id));
   const box = $("#explain");
   let e;
-  try { e = await api(`/runs/${state.runId}/clients/${encodeURIComponent(id)}`); } catch (err) { return; }
+  try { e = await api(`/forecasts/${state.runId}/clients/${encodeURIComponent(id)}`); } catch (err) { return; }
   box.hidden = false;
   box.innerHTML = `
     <div class="head-line">
@@ -347,11 +350,13 @@ function renderSegments() {
 
 const MODEL_COLORS = { CatBoost: "#1E4D8C", RandomForest: "#E0A030", LogisticRegression: "#8A97A8" };
 const MODEL_NAMES = { CatBoost: "CatBoost", RandomForest: "Random Forest", LogisticRegression: "Logistic Regression" };
+const BALANCING_NAMES = { weights: "взвешивание классов", smote: "SMOTENC" };
 
 async function renderModel() {
   view.innerHTML = `<div class="page"><div class="spinner">Загрузка…</div></div>`;
   if (!state.model) {
-    try { state.model = await api("/model"); } catch (e) { view.innerHTML = `<div class="page"><div class="card error">${esc(e.message)}</div></div>`; return; }
+    try { [state.model, state.models] = await Promise.all([api("/model"), api("/models")]); }
+    catch (e) { view.innerHTML = `<div class="page"><div class="card error">${esc(e.message)}</div></div>`; return; }
   }
   const m = state.model;
   state.modelSel = state.modelSel || m.model;
@@ -418,6 +423,17 @@ async function renderModel() {
       <div class="legend" style="justify-content:space-between;padding-left:192px"><span>← снижает риск</span>
         <span>значение признака: низкое <span style="width:80px;height:8px;border-radius:4px;background:linear-gradient(90deg,#3D6FA8,#E0A030,#B3261E)"></span> высокое</span><span>повышает риск →</span></div>
     </section>
+
+    <section class="card">
+      <div class="stack"><h2 style="font-size:18px">Обученные модели</h2><span class="sub">Каждое обучение записывается в базу. Новые прогнозы строит действующая модель.</span></div>
+      <div class="table-box"><table>
+        <thead><tr><th scope="col">№</th><th scope="col">Дата обучения</th><th scope="col">Алгоритм</th><th scope="col">Балансировка</th><th scope="col">Порог</th><th scope="col">PR-AUC</th><th scope="col">ROC-AUC</th><th scope="col">Статус</th></tr></thead>
+        <tbody>${(state.models || []).map((r) => `<tr><td><b>${r.id}</b></td><td class="num">${esc(r.trained_at)}</td>
+          <td>${esc(MODEL_NAMES[r.algorithm] || r.algorithm)}</td><td>${esc(BALANCING_NAMES[r.balancing] || r.balancing || "—")}</td>
+          <td class="num">${r.threshold != null ? fmt2(r.threshold) : "—"}</td><td class="num">${r.pr_auc != null ? fmt2(r.pr_auc) : "—"}</td>
+          <td class="num">${r.roc_auc != null ? fmt2(r.roc_auc) : "—"}</td>
+          <td>${r.is_active ? `<span class="badge ok">действующая</span>` : `<span class="sub">—</span>`}</td></tr>`).join("")}</tbody></table></div>
+    </section>
   </div>`;
 
   view.querySelectorAll("tr[data-m]").forEach((tr) => tr.addEventListener("click", () => { state.modelSel = tr.dataset.m; renderModel(); }));
@@ -425,47 +441,195 @@ async function renderModel() {
 
 // ---------- История ----------
 
+const ROLE_NAMES = { admin: "Администратор", analyst: "Аналитик", manager: "Менеджер" };
+
+// Статус публикации в таблице истории
+function statusCell(r) {
+  if (!r.published) return `<span class="badge no">черновик</span>`;
+  return `<div class="stack" style="gap:2px"><span class="badge ok" style="align-self:flex-start">опубликован</span>
+    <span class="sub" style="font-size:12px">${esc(r.published_by)}, ${esc(r.published_at)}</span></div>`;
+}
+
+function historyActions(r) {
+  if (!r.can_open) return "";
+  const pub = r.can_publish
+    ? `<button type="button" class="link-btn" data-pub="${r.id}" data-on="${r.published ? 0 : 1}">${r.published ? "Снять с публикации" : "Опубликовать"}</button>` : "";
+  return `<div style="display:flex;gap:12px;justify-content:flex-end;flex-wrap:wrap">
+    <button type="button" class="link-btn" data-open="${r.id}">Открыть</button><button type="button" class="link-btn" data-csv="${r.id}">CSV</button>${pub}</div>`;
+}
+
 async function renderHistory() {
   view.innerHTML = `<div class="page"><div class="spinner">Загрузка…</div></div>`;
   let runs;
-  try { runs = await api("/runs"); } catch (e) { view.innerHTML = `<div class="page"><div class="card error">${esc(e.message)}</div></div>`; return; }
-  view.innerHTML = `<div class="page">
-    <h1 style="font-size:24px">История запусков</h1>
-    <section class="card" style="padding:8px">${runs.length ? `<div class="table-box" style="border:none"><table>
-      <thead><tr><th scope="col">№</th><th scope="col">Дата и время</th><th scope="col">Тип</th><th scope="col">Файл</th><th scope="col">Модель</th><th scope="col">Клиентов</th><th scope="col">Высокий риск</th><th scope="col">Ожидаемый отток</th><th scope="col">Пользователь</th><th scope="col"><span hidden>Действия</span></th></tr></thead>
-      <tbody>${runs.map((r) => `<tr>
-        <td><b>${r.id}</b></td><td class="num">${esc(r.created_at)}</td>
-        <td><span class="badge ${r.kind === "прогноз" ? "low" : "medium"}">${esc(r.kind)}</span></td>
+  try { runs = await api("/forecasts"); } catch (e) { view.innerHTML = `<div class="page"><div class="card error">${esc(e.message)}</div></div>`; return; }
+  const manager = state.role === "manager";
+  const high = (r) => `${fmtInt(r.n_high)} (${fmtPct(r.n_high / r.n_clients)})`;
+  const churn = (r) => fmtInt(r.expected_churn);
+
+  // менеджер видит только опубликованные прогнозы, поэтому колонок меньше
+  const head = manager
+    ? `<th scope="col">№</th><th scope="col">Опубликован</th><th scope="col">Файл</th><th scope="col">Клиентов</th><th scope="col">Высокий риск</th><th scope="col">Ожидаемый отток</th><th scope="col">Опубликовал</th><th scope="col"><span hidden>Действия</span></th>`
+    : `<th scope="col">№</th><th scope="col">Дата и время</th><th scope="col">Файл</th><th scope="col">Модель</th><th scope="col">Клиентов</th><th scope="col">Высокий риск</th><th scope="col">Ожидаемый отток</th><th scope="col">Пользователь</th><th scope="col">Статус</th><th scope="col"><span hidden>Действия</span></th>`;
+  const row = (r) => manager
+    ? `<tr><td><b>${r.id}</b></td><td class="num">${esc(r.published_at)}</td><td class="sub">${esc(r.file_name)}</td>
+        <td class="num">${fmtInt(r.n_clients)}</td><td class="num">${high(r)}</td><td class="num">${churn(r)}</td>
+        <td>${esc(r.published_by)}</td><td>${historyActions(r)}</td></tr>`
+    : `<tr><td><b>${r.id}</b></td><td class="num">${esc(r.created_at)}</td>
         <td class="sub">${esc(r.file_name)}</td>
-        <td>${esc(MODEL_NAMES[r.model_name] || r.model_name)}${r.pr_auc != null ? ` · PR-AUC ${fmt2(r.pr_auc)}` : ""}</td>
-        <td class="num">${fmtInt(r.n_clients)}</td>
-        <td class="num">${r.kind === "прогноз" ? `${fmtInt(r.n_high)} (${fmtPct(r.n_high / r.n_clients)})` : "—"}</td>
-        <td class="num">${r.kind === "прогноз" ? fmtInt(r.expected_churn) : "—"}</td>
-        <td class="sub">${esc(r.username)}</td>
-        <td>${r.can_open ? `<div style="display:flex;gap:12px;justify-content:flex-end">
-          <button type="button" class="link-btn" data-open="${r.id}">Открыть</button><button type="button" class="link-btn" data-csv="${r.id}">CSV</button></div>` : ""}</td>
-      </tr>`).join("")}</tbody></table></div>` : `<div class="empty">Запусков пока нет</div>`}</section></div>`;
+        <td>${esc(MODEL_NAMES[r.model_name] || r.model_name || "—")}</td>
+        <td class="num">${fmtInt(r.n_clients)}</td><td class="num">${high(r)}</td><td class="num">${churn(r)}</td>
+        <td class="sub">${esc(r.username)}</td><td>${statusCell(r)}</td><td>${historyActions(r)}</td></tr>`;
+
+  view.innerHTML = `<div class="page">
+    <div class="stack"><h1 style="font-size:24px">${manager ? "Опубликованные результаты" : "История прогнозов"}</h1>
+      ${manager ? `<span class="sub">Прогнозы, которые аналитики передали для работы с клиентами</span>` : ""}</div>
+    <div class="error" id="hist-error" role="alert"></div>
+    <section class="card" style="padding:8px">${runs.length ? `<div class="table-box" style="border:none"><table>
+      <thead><tr>${head}</tr></thead><tbody>${runs.map(row).join("")}</tbody></table></div>`
+      : `<div class="empty">${manager ? "Опубликованных результатов пока нет" : "Прогнозов пока нет"}</div>`}</section></div>`;
 
   view.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => {
     Object.assign(state, { runId: b.dataset.open, run: null, page: 1, selected: null, filters: { risk_group: "", factor: "", q: "", sort: "priority" } });
     localStorage.setItem("runId", state.runId);
-    location.hash = "#main";
+    location.hash = manager ? "#run" : "#main";
   }));
   view.querySelectorAll("[data-csv]").forEach((b) => b.addEventListener("click", () => download(b.dataset.csv, {})));
+  view.querySelectorAll("[data-pub]").forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
+    try {
+      await api(`/forecasts/${b.dataset.pub}/${b.dataset.on === "1" ? "publish" : "unpublish"}`, { method: "POST" });
+      renderHistory();
+    } catch (e) { $("#hist-error").textContent = e.message; b.disabled = false; }
+  }));
+}
+
+// ---------- Опубликованный прогноз (для менеджера) ----------
+
+async function renderRun() {
+  if (!state.runId) { location.hash = "#history"; return; }
+  view.innerHTML = `<div class="page"><div class="spinner">Загрузка…</div></div>`;
+  try { state.run = await api(`/forecasts/${state.runId}`); } catch (e) {
+    view.innerHTML = `<div class="page"><div class="card error">${esc(e.message)}</div></div>`; return;
+  }
+  const i = state.run.info;
+  view.innerHTML = `<div class="page">
+    <section class="card tight"><div class="head-line">
+      <div class="stack"><h1 style="font-size:22px">Прогноз № ${i.id}</h1>
+        <span class="sub">${esc(i.file_name)} · расчёт ${esc(i.created_at)} · опубликовал ${esc(i.published_by || "—")}, ${esc(i.published_at || "")}</span></div>
+      <a href="#history" class="link-btn">← К списку результатов</a></div></section>
+    <div id="results" class="results"></div></div>`;
+  renderResults();
+}
+
+// ---------- Пользователи (только администратор) ----------
+
+// роль администратора назначается только на сервере, в списке её нет
+const roleOptions = (sel) => Object.entries(ROLE_NAMES).filter(([k]) => k !== "admin" || k === sel).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${v}</option>`).join("");
+
+async function renderUsers() {
+  view.innerHTML = `<div class="page"><div class="spinner">Загрузка…</div></div>`;
+  let users, roles;
+  try { [users, roles] = await Promise.all([api("/users"), api("/roles")]); } catch (e) { view.innerHTML = `<div class="page"><div class="card error">${esc(e.message)}</div></div>`; return; }
+
+  view.innerHTML = `<div class="page">
+    <h1 style="font-size:24px">Пользователи</h1>
+
+    <section class="card">
+      <h2 style="font-size:18px">Новый пользователь</h2>
+      <form id="new-user" class="filters">
+        <div class="field"><label for="nu-login">Логин</label><input class="input" id="nu-login" required autocomplete="off"></div>
+        <div class="field"><label for="nu-pass">Пароль (не короче 8 символов)</label><input class="input" id="nu-pass" type="password" required autocomplete="new-password"></div>
+        <div class="field"><label for="nu-role">Роль</label><select class="select" id="nu-role">${roleOptions("analyst")}</select></div>
+        <button class="btn" type="submit">Создать</button>
+      </form>
+      <div class="error" id="nu-error" role="alert"></div>
+      <div class="stack" style="gap:4px;margin-top:8px">${roles.map((r) => `<span class="sub"><b>${esc(ROLE_NAMES[r.name] || r.name)}</b>: ${esc(r.description)}</span>`).join("")}</div>
+    </section>
+
+    <section class="card" style="padding:8px"><div class="table-box" style="border:none"><table>
+      <thead><tr><th scope="col">Логин</th><th scope="col">Роль</th><th scope="col">Статус</th><th scope="col">Создан</th><th scope="col"><span hidden>Действия</span></th></tr></thead>
+      <tbody>${users.map((u) => {
+        const me = u.username === state.username;
+        const locked = me || u.role === "admin";
+        return `<tr><td><b>${esc(u.username)}</b>${me ? ` <span class="sub">(вы)</span>` : ""}</td>
+        <td><select class="select" data-role="${u.id}" ${locked ? "disabled" : ""} aria-label="Роль ${esc(u.username)}">${roleOptions(u.role)}</select></td>
+        <td><span class="badge ${u.is_active ? "ok" : "no"}">${u.is_active ? "активен" : "отключён"}</span></td>
+        <td class="num">${esc(u.created_at)}</td>
+        <td>${locked ? "" : `<button type="button" class="link-btn" data-active="${u.id}" data-on="${u.is_active ? 0 : 1}">${u.is_active ? "Отключить" : "Включить"}</button>`}</td></tr>`;
+      }).join("")}</tbody></table></div>
+      <div class="error" id="users-error" role="alert" style="padding:0 12px"></div></section>
+
+    <section class="card">
+      <h2 style="font-size:18px">Смена пароля</h2>
+      <form id="new-pass" class="filters">
+        <div class="field"><label for="np-user">Пользователь</label><select class="select" id="np-user">${users.filter((u) => u.role !== "admin" || u.username === state.username).map((u) => `<option value="${u.id}">${esc(u.username)}</option>`).join("")}</select></div>
+        <div class="field"><label for="np-pass">Новый пароль</label><input class="input" id="np-pass" type="password" required autocomplete="new-password"></div>
+        <button class="btn outline" type="submit">Сменить пароль</button>
+      </form>
+      <div class="error" id="np-msg" role="alert"></div>
+    </section>
+  </div>`;
+
+  const patch = (id, body) => api(`/users/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+  $("#new-user").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = { username: $("#nu-login").value.trim(), password: $("#nu-pass").value, role: $("#nu-role").value };
+    try {
+      await api("/users", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      renderUsers();
+    } catch (err) { $("#nu-error").textContent = err.message; }
+  });
+  view.querySelectorAll("[data-role]").forEach((sel) => sel.addEventListener("change", async () => {
+    try { await patch(sel.dataset.role, { role: sel.value }); renderUsers(); } catch (err) { $("#users-error").textContent = err.message; }
+  }));
+  view.querySelectorAll("[data-active]").forEach((b) => b.addEventListener("click", async () => {
+    try { await patch(b.dataset.active, { is_active: b.dataset.on === "1" }); renderUsers(); } catch (err) { $("#users-error").textContent = err.message; }
+  }));
+  $("#new-pass").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = $("#np-msg");
+    try {
+      await patch($("#np-user").value, { password: $("#np-pass").value });
+      $("#np-pass").value = "";
+      msg.style.color = "var(--ok)";
+      msg.textContent = "Пароль изменён";
+    } catch (err) { msg.style.color = ""; msg.textContent = err.message; }
+  });
 }
 
 // ---------- Переходы между страницами ----------
 
-function render() {
-  const page = (location.hash || "#main").slice(1);
+// Какие страницы доступны каждой роли. Первая в списке открывается после входа
+const PAGES = {
+  admin: ["main", "model", "history", "users"],
+  analyst: ["main", "model", "history"],
+  manager: ["history", "run"],
+};
+const startPage = () => (PAGES[state.role] || ["main"])[0];
+
+async function render() {
   const logged = Boolean(state.token);
   $("#topbar").hidden = !logged;
   if (!logged) return renderLogin();
-  if (page === "login") { location.hash = "#main"; return; }
+
+  // старый вход без сохранённой роли: узнаём её у сервера
+  if (!state.role) {
+    try { state.role = (await api("/auth/me")).role; localStorage.setItem("role", state.role); } catch (e) { return; }
+  }
+  let page = (location.hash || "#" + startPage()).slice(1);
+  if (!PAGES[state.role].includes(page)) { location.hash = "#" + startPage(); return; }
+
   $("#username").textContent = state.username || "";
-  document.querySelectorAll(".nav a").forEach((a) => a.classList.toggle("active", a.dataset.page === page));
+  $("#userrole").textContent = ROLE_NAMES[state.role] || "";
+  document.querySelectorAll(".nav a").forEach((a) => {
+    a.hidden = !a.dataset.roles.split(" ").includes(state.role);
+    a.classList.toggle("active", a.dataset.page === page || (page === "run" && a.dataset.page === "history"));
+  });
   if (page === "model") return renderModel();
   if (page === "history") return renderHistory();
+  if (page === "users") return renderUsers();
+  if (page === "run") return renderRun();
   return renderMain();
 }
 
