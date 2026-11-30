@@ -135,7 +135,7 @@ def make_summary(scored: pd.DataFrame, sv: pd.DataFrame, df: pd.DataFrame, cfg: 
     }
 
 
-# «Анализ данных»: средняя вероятность ухода по сегментам и корреляции признаков с ней.
+# «Анализ данных»: средняя вероятность ухода по сегментам.
 # Факта ухода в новых данных нет, поэтому смотрим на прогноз модели
 def analysis(scored: pd.DataFrame, df: pd.DataFrame, cfg: dict) -> dict:
     p = scored["probability"].reindex(df.index)
@@ -150,11 +150,7 @@ def analysis(scored: pd.DataFrame, df: pd.DataFrame, cfg: dict) -> dict:
             "feature": f, "name": cfg["feature_names"].get(f, f),
             "rows": [{"label": k, "count": int(r["count"]), "mean_p": float(r["mean_p"])} for k, r in table.iterrows()],
         })
-
-    nums = [f for f in cfg["feature_names"] if f in df.columns and f not in cfg["categorical"]]
-    corr = df[nums].assign(probability=p).corr().fillna(0).round(2)
-    names = [cfg["feature_names"][f] for f in nums] + ["Вероятность ухода"]
-    return {"segments": segments, "corr": {"names": names, "values": corr.values.tolist()}}
+    return {"segments": segments}
 
 
 # Объяснение по одному клиенту в процентных пунктах вероятности.

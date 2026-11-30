@@ -1,9 +1,9 @@
-// Графики без внешних библиотек: полосы, круговая диаграмма, кривые, тепловая карта
+// Графики без внешних библиотек: полосы, столбики, круговая диаграмма, кривые
 
 const COLORS = {
-  высокий: "#B3261E", средний: "#E0A030", низкий: "#A9C2E0",
-  "социально-демографические": "#8A97A8", финансовые: "#E0A030", продуктовые: "#1E4D8C",
-  поведенческие: "#B3261E", цифровые: "#2E8B87", коммуникационные: "#7A5BA8",
+  высокий: "#B5473C", средний: "#D9A441", низкий: "#B7CBE6",
+  // основной цвет и цвет «снижает риск»
+  основной: "#2B4C8C", минус: "#5679B0",
 };
 
 // Защита от вставки HTML из данных
@@ -33,20 +33,31 @@ function donutChart(groups, total) {
     <div class="donut-hole"><b style="font-size:20px">${fmtInt(total)}</b><span class="sub">клиентов</span></div></div>`;
 }
 
-// Горизонтальные полосы. rows: [{label, value, color, text}], max — значение на всю ширину
+// Горизонтальные полосы. rows: [{label, value, color, text}], max соответствует всей ширине, round даёт тонкую полосу на светлой дорожке
 function barChart(rows, max, opts = {}) {
   const line = opts.line != null ? `<div style="position:absolute;top:-3px;bottom:-3px;left:${(opts.line / max) * 100}%;border-left:2px dashed #5B6573"></div>` : "";
   return `<div class="bars">${rows.map((r) => `
     <div class="bar-row">
       <div class="stack"><span>${esc(r.label)}</span>${r.note ? `<span class="sub">${esc(r.note)}</span>` : ""}</div>
-      <div class="bar-track" style="height:${opts.height || 16}px;${opts.bg ? "background:#F0F2F5;border-radius:4px" : ""}">
+      <div class="bar-track${opts.round ? " round" : ""}" style="height:${opts.height || 16}px;${opts.bg ? "background:#F0F2F5;border-radius:4px" : ""}">
         <div class="bar-fill" style="width:${Math.max(0, (r.value / max) * 100)}%;background:${r.color}"></div>${line}
       </div>
       <span class="bar-val">${esc(r.text)}</span>
     </div>`).join("")}</div>`;
 }
 
-// Линейный график в квадрате 0..1 (кривые PR, ROC, калибровка).
+// Вертикальные столбики для упорядоченных групп. rows: [{label, note, value, color, text}]
+function columnChart(rows, max, opts = {}) {
+  const line = opts.line != null ? `<div class="col-line" style="bottom:${(opts.line / max) * 100}%"></div>` : "";
+  return `<div class="cols" style="--n:${rows.length}">
+    <div class="col-plot">${rows.map((r) => `
+      <div class="col"><span class="col-val">${esc(r.text)}</span><div class="col-fill" style="height:${Math.max(0, (r.value / max) * 100)}%;background:${r.color}"></div></div>`).join("")}${line}
+    </div>
+    <div class="col-labels">${rows.map((r) => `<div class="stack"><span>${esc(r.label)}</span>${r.note ? `<span class="sub">${esc(r.note)}</span>` : ""}</div>`).join("")}</div>
+  </div>`;
+}
+
+// Линейный график в квадрате 0..1 (калибровочная кривая).
 // series: [{points: [[x, y], ...], color, width}], diag — пунктир по диагонали, base — пунктир на уровне y
 function curveChart(series, opts) {
   const X = (x) => 30 + x * 260, Y = (y) => 180 - y * 160;
@@ -65,50 +76,50 @@ function curveChart(series, opts) {
     <text x="30" y="12" font-size="10" fill="#5B6573">${esc(opts.y)}</text></svg>`;
 }
 
-// Тепловая карта корреляций
-function heatmap(names, values) {
-  const n = names.length;
-  let html = `<div class="heat" role="img" aria-label="Корреляции признаков" style="grid-template-columns:110px repeat(${n}, minmax(0,1fr))"><span></span>`;
-  html += names.map((nm) => `<span class="colname">${esc(nm)}</span>`).join("");
-  values.forEach((row, i) => {
-    html += `<span class="name">${esc(names[i])}</span>`;
-    row.forEach((v) => {
-      const a = Math.min(1, Math.abs(v) / 0.35);
-      const bg = v >= 0 ? `rgba(179,38,30,${(a * 0.85).toFixed(2)})` : `rgba(61,111,168,${(a * 0.85).toFixed(2)})`;
-      html += `<span class="cell" style="background:${bg};color:${a > 0.6 ? "#fff" : "#1B2430"}">${v === 1 ? "1" : fmt2(v)}</span>`;
-    });
+// Каскад SHAP: от среднего клиента к прогнозу, каждая полоса начинается там, где закончилась предыдущая.
+// items: [{text, pp}] по убыванию влияния, pp в процентных пунктах; base и prob в долях
+function waterfall(items, base, prob) {
+  const W = 720, L = 250, R = 670, top = 34, H = 26, G = 32, n = items.length;
+  // концы полос считаем снизу вверх: нижняя полоса стартует от среднего клиента
+  let s = base * 100;
+  const ends = [];
+  for (let k = n - 1; k >= 0; k--) { const a = s; s += items[k].pp; ends[k] = [a, s]; }
+  const all = ends.flat().concat(base * 100, prob * 100);
+  const step = Math.max(...all) - Math.min(...all) > 50 ? 25 : 10;
+  const lo = Math.max(0, Math.floor((Math.min(...all) - 3) / step) * step);
+  const hi = Math.min(100, Math.ceil((Math.max(...all) + 3) / step) * step);
+  const x = (p) => L + ((p - lo) / (hi - lo)) * (R - L);
+  const bottom = top + n * G;
+  let o = "";
+  for (let t = lo; t <= hi; t += step) {
+    o += `<line x1="${x(t)}" y1="${top - 8}" x2="${x(t)}" y2="${bottom}" stroke="#E3E7ED"/>`
+      + `<text x="${x(t)}" y="${bottom + 18}" font-size="12" text-anchor="middle" fill="#5B6573">${t} %</text>`;
+  }
+  // точка отсчёта внизу и итог сверху
+  o += `<line x1="${x(base * 100)}" y1="${top - 8}" x2="${x(base * 100)}" y2="${bottom + 4}" stroke="#5B6573" stroke-dasharray="3 3"/>`
+    + `<text x="${x(base * 100)}" y="${bottom + 36}" font-size="13" text-anchor="middle" fill="#5B6573">средний клиент ${Math.round(base * 100)} %</text>`
+    + `<line x1="${x(prob * 100)}" y1="${top - 14}" x2="${x(prob * 100)}" y2="${top + H}" stroke="#5B6573" stroke-dasharray="3 3"/>`
+    + `<text x="${x(prob * 100)}" y="${top - 18}" font-size="14" font-weight="600" text-anchor="${x(prob * 100) > R - 50 ? "end" : x(prob * 100) < L + 50 ? "start" : "middle"}" fill="#1F2733">прогноз ${fmtProb(prob)}</text>`;
+  items.forEach((it, k) => {
+    const y = top + k * G, [a, b] = ends[k];
+    const l = x(Math.min(a, b)), r = x(Math.max(a, b)), w = r - l, tip = Math.min(7, w);
+    const col = it.pp >= 0 ? COLORS.высокий : COLORS.минус;
+    o += `<text x="${L - 12}" y="${y + H / 2 + 4}" font-size="14" text-anchor="end" fill="#1B2430">${esc(it.text)}</text>`;
+    if (w > 0.5) {
+      const pts = it.pp >= 0
+        ? `${l},${y} ${r - tip},${y} ${r},${y + H / 2} ${r - tip},${y + H} ${l},${y + H}`
+        : `${r},${y} ${l + tip},${y} ${l},${y + H / 2} ${l + tip},${y + H} ${r},${y + H}`;
+      o += `<polygon points="${pts}" fill="${col}" stroke="${col}" stroke-width="1.5" stroke-linejoin="round"/>`;
+    } else {
+      o += `<line x1="${l}" y1="${y + 3}" x2="${l}" y2="${y + H - 3}" stroke="#9AA8BA"/>`;
+    }
+    // тонкая связка к началу следующей полосы
+    if (k < n - 1) o += `<line x1="${x(ends[k + 1][1])}" y1="${y + H}" x2="${x(ends[k + 1][1])}" y2="${y + G}" stroke="#9AA8BA" stroke-dasharray="2 2"/>`;
+    const sign = it.pp > 0 ? "+" : it.pp < 0 ? "−" : "";
+    const lab = `${sign}${Math.abs(it.pp).toFixed(1).replace(".", ",")} п.п.`;
+    o += w > 70
+      ? `<text x="${(l + r) / 2}" y="${y + H / 2 + 4}" font-size="12" font-weight="600" text-anchor="middle" fill="#fff">${lab}</text>`
+      : `<text x="${it.pp >= 0 ? r + 6 : l - 6}" y="${y + H / 2 + 4}" font-size="12" font-weight="600" text-anchor="${it.pp >= 0 ? "start" : "end"}" fill="${it.pp === 0 ? "#5B6573" : it.pp > 0 ? "#9A3A31" : "#3F5F94"}">${lab}</text>`;
   });
-  return html + "</div>";
-}
-
-// Вклад признаков в прогноз клиента (процентные пункты), полосы вправо и влево от центра
-function waterfall(items) {
-  const max = Math.max(10, ...items.map((i) => Math.abs(i.pp)));
-  return items.map((i) => {
-    const w = (Math.abs(i.pp) / max) * 100;
-    const pos = i.pp > 0 ? `<div style="width:${w}%;background:#B3261E;border-radius:0 4px 4px 0"></div>` : "";
-    const neg = i.pp < 0 ? `<div style="width:${w}%;background:#3D6FA8;border-radius:4px 0 0 4px"></div>` : "";
-    const sign = i.pp > 0 ? "+" : i.pp < 0 ? "−" : "";
-    return `<div class="wf-row"><span>${esc(i.text)}</span>
-      <div class="wf-bar"><div class="wf-half left">${neg}</div><div class="wf-half">${pos}</div></div>
-      <span class="num" style="text-align:right;font-weight:600;color:${i.pp > 0 ? "#8C1D18" : "#1E4D8C"}">${sign}${Math.abs(i.pp).toFixed(1).replace(".", ",")} п.п.</span></div>`;
-  }).join("");
-}
-
-// Цвет точки по значению признака: синий (низкое) -> жёлтый -> красный (высокое)
-function swarmColor(u) {
-  const mix = (a, b, t) => Math.round(a + (b - a) * t);
-  if (u < 0.5) { const t = u * 2; return `rgb(${mix(61, 224, t)},${mix(111, 160, t)},${mix(168, 48, t)})`; }
-  const t = (u - 0.5) * 2; return `rgb(${mix(224, 179, t)},${mix(160, 38, t)},${mix(48, 30, t)})`;
-}
-
-// Точечный график SHAP: каждая точка — клиент. features — порядок строк, names — подписи
-function beeswarm(swarm, features, names) {
-  const all = features.flatMap((f) => swarm[f].map((d) => Math.abs(d[0])));
-  const lim = Math.max(...all, 1e-9);
-  let seed = 7;
-  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
-  return features.map((f) => `<div class="swarm-row"><span>${esc(names[f] || f)}</span><div class="swarm-track"><div class="mid"></div>${
-    swarm[f].map(([v, u]) => `<span class="pt" style="left:calc(${50 + (v / lim) * 48}% - 3px);top:${4 + Math.round(rnd() * 18)}px;background:${swarmColor(u)}"></span>`).join("")
-  }</div></div>`).join("");
+  return `<svg class="wf" viewBox="0 0 ${W} ${bottom + 46}" role="img" aria-label="Каскад вкладов признаков от ${Math.round(base * 100)} % до ${fmtProb(prob)}">${o}</svg>`;
 }

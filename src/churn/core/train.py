@@ -10,8 +10,8 @@ import pandas as pd
 from sklearn.calibration import calibration_curve
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (average_precision_score, brier_score_loss, confusion_matrix,
-                             f1_score, precision_recall_curve, precision_score, recall_score,
-                             roc_auc_score, roc_curve)
+                             f1_score, precision_score, recall_score,
+                             roc_auc_score)
 from sklearn.model_selection import train_test_split
 
 from churn.config import resolve_path
@@ -120,48 +120,17 @@ def select_features(result: dict, parts: dict, features: list, cats: list, cfg: 
     return keep, share
 
 
-# Точки кривой: не больше n штук, чтобы файл отчёта был небольшим
-def _thin(x, y, n=60) -> list:
-    idx = np.unique(np.linspace(0, len(x) - 1, min(n, len(x))).astype(int))
-    return [[round(float(x[i]), 4), round(float(y[i]), 4)] for i in idx]
-
-
-# Данные для вкладки «О модели»: кривые, калибровка, вклад признаков
-def build_report(results: list, final: dict, parts: dict, features: list, cats: list, cfg: dict, background) -> dict:
+# Данные для вкладки «О модели»: сравнение моделей и калибровка
+def build_report(results: list, final: dict, parts: dict, cfg: dict) -> dict:
     y_test = parts["test"][cfg["target_column"]]
     y_val = parts["val"][cfg["target_column"]]
-    curves = {}
-    for r in results:
-        if r["balancing"] != final["balancing"]:
-            continue
-        # кривые строим на проверочной части, как и таблицу сравнения
-        prec, rec, _ = precision_recall_curve(y_val, r["p_val"])
-        fpr, tpr, _ = roc_curve(y_val, r["p_val"])
-        curves[r["model_name"]] = {"pr": _thin(rec[::-1], prec[::-1]), "roc": _thin(fpr, tpr)}
-
     frac, mean_pred = calibration_curve(y_test, final["p_test"], n_bins=10, strategy="quantile")
-
-    # вклад признаков на тестовой части (для графика с точками берём 300 клиентов)
-    X_test = parts["test"][features]
-    sv, _ = shap_values(final["model"], final["model_name"], X_test, cats, background)
-    share = importance_share(sv)
-    sample = X_test.sample(min(300, len(X_test)), random_state=cfg["seed"])
-    swarm = {}
-    for f in features:
-        col = sample[f]
-        u = col.astype("category").cat.codes if f in cats else col
-        u = (u - u.min()) / ((u.max() - u.min()) or 1)  # значение признака от 0 до 1 (для цвета точки)
-        swarm[f] = [[round(float(sv.loc[i, f]), 4), round(float(u.loc[i]), 3)] for i in sample.index]
-
     return {
         "comparison": [
             {"model": r["model_name"], "balancing": r["balancing"], "seconds": round(r["seconds"], 2), **r["val_metrics"]}
             for r in results
         ],
-        "curves": curves,
         "calibration": [[round(float(a), 4), round(float(b), 4)] for a, b in zip(mean_pred, frac)],
-        "importance": {f: round(float(share[f]), 4) for f in share.sort_values(ascending=False).index},
-        "swarm": swarm,
         "test_size": int(len(y_test)),
         "test_churned": int(y_test.sum()),
         "val_size": int(len(y_val)),
@@ -190,7 +159,7 @@ def train_final(cfg: dict, log=print) -> dict:
         log("Все признаки оставлены")
 
     background = parts["train"][keep].sample(200, random_state=cfg["seed"])
-    report = build_report(results, final, parts, keep, cats, cfg, background)
+    report = build_report(results, final, parts, cfg)
     report.update({
         "model": final["model_name"], "balancing": final["balancing"], "threshold": final["threshold"],
         "metrics": final["metrics"], "features": keep, "dropped_features": dropped,

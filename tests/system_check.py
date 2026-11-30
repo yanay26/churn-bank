@@ -244,6 +244,16 @@ def run():
         out(f"| {k} ({share:.0%}) | {hit} | {hit / k:.1%} | {hit / churned:.1%} | {bal / bal_all:.1%} |")
     out(f"\nПри случайном выборе доля ушедших в любом списке около {churned / n:.1%}")
 
+    # те же 20 % списка, но порядок только по вероятности ухода, без учёта остатка
+    k = int(n * 0.20)
+    out(f"\n| Первые {k} клиентов списка | Из них ушли | Доля ушедших | Найдено из всех ушедших | Остатки ушедших в списке |")
+    out("|---|---|---|---|---|")
+    for name, part in [("по приоритету (вероятность и остаток)", scored.head(k)),
+                       ("только по вероятности ухода", scored.sort_values("probability", ascending=False).head(k))]:
+        hit = int(part["fact"].sum())
+        bal = part.loc[part["fact"] == 1, "balance"].sum()
+        out(f"| {name} | {hit} | {hit / k:.1%} | {hit / churned:.1%} | {bal / bal_all:.1%} |")
+
     # ---------- Время ----------
     out("\n## Время операций (медиана трёх замеров)")
     big = full.drop(columns=[cfg["target_column"]])

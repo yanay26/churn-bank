@@ -13,7 +13,6 @@ const state = {
   selected: null,      // клиент, по которому открыто объяснение
   cut: 0,              // выбранный разрез в «Анализе данных»
   model: null,         // данные «О модели»
-  modelSel: null,      // модель, выбранная в таблице сравнения
 };
 
 const view = document.getElementById("view");
@@ -67,7 +66,7 @@ function renderLogin() {
   view.innerHTML = `
   <div class="login-wrap"><div class="login">
     <div class="brand">
-      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#1E4D8C"></rect><path d="M10 27 L17 19 L22 23 L30 13" stroke="#FFFFFF" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="30" cy="13" r="2.6" fill="#F2B544"></circle></svg>
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#2B4C8C"></rect><path d="M10 27 L17 19 L22 23 L30 13" stroke="#FFFFFF" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="30" cy="13" r="2.6" fill="#F2B544"></circle></svg>
       <div>Прогноз оттока клиентов<small>Информационная система коммерческого банка</small></div>
     </div>
     <form id="login-form">
@@ -112,10 +111,10 @@ function uploadCard() {
   const f = state.file;
   const check = state.run ? checkLine(state.run) : "";
   return `<section class="card">
-    <h1>Загрузка данных клиентов</h1>
+    <h3>Загрузка данных клиентов</h3>
     <div class="upload">
       <label class="drop" id="drop" for="file">
-        <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#1E4D8C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path><path d="M9 14h6M9 17h4"></path></svg>
+        <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#2B4C8C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path><path d="M9 14h6M9 17h4"></path></svg>
         <div class="stack" style="flex:1;min-width:0">
           <span class="drop-name">${f ? esc(f.name) : "Выберите или перетащите файл"}</span>
           <span class="sub">${f ? (f.size / 1024).toFixed(0) + " КБ" : "CSV или Excel с данными клиентов"}</span>
@@ -175,37 +174,33 @@ function bindUpload() {
 
 function renderResults() {
   const s = state.run.summary;
-  const groupRow = (g, title, range) => `<div style="display:flex;align-items:center;gap:8px">
-    <span class="dot" style="width:12px;height:12px;background:${COLORS[g]}"></span>
-    <span><b>${title}</b> (${range}) · ${fmtInt(s.groups[g].count)} · ${fmtPct(s.groups[g].share)}</span></div>`;
-  const usedGroups = [...new Set(s.importance.map((i) => i.group))];
+  const groupRow = (g, title, range) => `<div><span class="dot" style="background:${COLORS[g]}"></span>
+    <b>${title}</b><span class="sub">${range}</span><span class="num">${fmtInt(s.groups[g].count)} · ${fmtPct(s.groups[g].share)}</span></div>`;
 
   $("#results").innerHTML = `
-  <section class="stack" style="gap:24px">
-    <h2 style="font-size:22px">Результаты</h2>
+  <section class="stack" style="gap:16px">
+    <h2>Результаты</h2>
     <div class="kpis">
       <div class="kpi hero"><span class="cap">Ожидаемый отток</span>
-        <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><span class="val">${fmtInt(s.expected_churn)} клиентов</span><span class="pct">${fmtPct(s.expected_share)}</span></div>
-</div>
+        <span class="val">${fmtInt(s.expected_churn)} клиентов<span class="pct">${fmtPct(s.expected_share)}</span></span></div>
       <div class="kpi"><span class="cap">Клиентов в расчёте</span><span class="val">${fmtInt(s.clients)}</span></div>
-      ${s.balance_at_risk != null ? `<div class="kpi"><span class="cap">Остатки на счетах клиентов высокого риска</span><span class="val">${fmtMoney(s.balance_at_risk)}</span></div>` : ""}
+      ${s.balance_at_risk != null ? `<div class="kpi"><span class="cap">Остатки клиентов высокого риска</span><span class="val">${fmtMoney(s.balance_at_risk)}</span></div>` : ""}
     </div>
     <div class="row">
       <div class="card tight" style="flex:1 1 360px"><h3>Группы риска</h3>
-        <div class="donut-wrap center">${donutChart(s.groups, s.clients)}
-          <div class="stack" style="gap:12px">${groupRow("высокий", "Высокий", "от 50 %")}${groupRow("средний", "Средний", "30–50 %")}${groupRow("низкий", "Низкий", "до 30 %")}</div>
+        <div class="donut-wrap">${donutChart(s.groups, s.clients)}
+          <div class="risk-legend">${groupRow("высокий", "Высокий", "от 50 %")}${groupRow("средний", "Средний", "30–50 %")}${groupRow("низкий", "Низкий", "до 30 %")}</div>
         </div></div>
       <div class="card tight" style="flex:2 1 520px">
         <h3>Что сильнее всего влияет на отток</h3>
-        ${barChart(s.importance.map((i) => ({ label: i.name, value: i.share, color: COLORS[i.group], text: fmtPct(i.share) })), s.importance[0].share, { height: 14 })}
-        <div class="legend">${usedGroups.map((g) => `<span><span class="dot" style="background:${COLORS[g]}"></span>${esc(g)}</span>`).join("")}</div>
+        ${barChart(s.importance.map((i) => ({ label: i.name, value: i.share, color: COLORS.основной, text: fmtPct(i.share) })), s.importance[0].share, { height: 8, round: true })}
       </div>
     </div>
   </section>
 
   <section class="card">
     <div class="head-line">
-      <div class="stack"><h2>Клиенты</h2><span class="sub">Нажмите на строку, чтобы увидеть объяснение по клиенту.</span></div>
+      <div class="stack"><h3>Клиенты</h3><span class="sub">Нажмите на строку, чтобы увидеть объяснение по клиенту.</span></div>
       <button class="btn outline" id="dl-btn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"></path><path d="M7 10l5 5 5-5"></path><path d="M5 20h14"></path></svg>Скачать список (CSV)</button>
     </div>
     <div class="filters">
@@ -221,14 +216,7 @@ function renderResults() {
 
   <section class="card" id="explain" hidden></section>
 
-  <section class="row" style="align-items:flex-start">
-      <div class="card tight" style="flex:3 1 560px" id="segments"></div>
-      <div class="card tight" style="flex:2 1 420px">
-        <div class="stack"><h3>Корреляции признаков</h3><span class="sub">Как признаки связаны между собой и с прогнозом ухода (коэффициент Пирсона)</span></div>
-        ${heatmap(s.analysis.corr.names, s.analysis.corr.values)}
-        <div class="legend"><span>−1</span><span style="flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#3D6FA8,#F4F6F9,#B3261E)"></span><span>+1</span></div>
-      </div>
-  </section>`;
+  <section class="card tight" id="segments"></section>`;
 
   $("#f-group").value = state.filters.risk_group;
   $("#f-q").value = state.filters.q;
@@ -268,7 +256,7 @@ async function loadClients() {
   const pages = Math.max(1, Math.ceil(data.total / state.pageSize));
   if (!data.rows.length) { box.innerHTML = `<div class="empty">Клиентов с такими условиями нет</div>`; return; }
 
-  box.innerHTML = `<div class="table-box"><table>
+  box.innerHTML = `<div class="table-box"><table class="nowrap">
     <thead><tr><th scope="col">ID клиента</th><th scope="col">Вероятность ухода</th><th scope="col">Группа</th><th scope="col">Ценность</th><th scope="col">Главный фактор риска</th></tr></thead>
     <tbody>${data.rows.map((r) => `<tr class="click ${r.client_id === state.selected ? "selected" : ""}" data-id="${esc(r.client_id)}" tabindex="0">
       <td class="num"><b style="font-weight:500">${esc(r.client_id)}</b></td>
@@ -309,19 +297,17 @@ async function showExplain(id, scroll = true) {
   box.hidden = false;
   box.innerHTML = `
     <div class="head-line">
-      <div class="stack"><h2>Почему клиент ${esc(e.client_id)} в группе риска</h2><span class="sub">Вклад каждого признака в прогноз (SHAP), в процентных пунктах вероятности</span></div>
-      <div style="display:flex;gap:10px;align-items:center"><span class="badge ${riskClass[e.risk_group]}">${esc(e.risk_group)} риск</span><b style="font-size:28px">${fmtProb(e.probability)}</b></div>
+      <div class="stack" style="flex:1;min-width:0"><h3>Почему клиент ${esc(e.client_id)} в группе риска</h3><span class="sub">Каждый признак сдвигает прогноз от среднего клиента к итогу (SHAP, процентные пункты)</span></div>
+      <div class="risk-head"><span class="badge ${riskClass[e.risk_group]}">${esc(e.risk_group)} риск</span><b>${fmtProb(e.probability)}</b></div>
     </div>
     <div class="row" style="gap:24px">
       <div class="stack" style="flex:3 1 560px;gap:10px">
-        <div class="wf-row sub"><span>Средний клиент (точка отсчёта)</span><div style="height:1px;background:#E3E7ED"></div><b class="num" style="text-align:right">${Math.round(e.base * 100)} %</b></div>
-        ${waterfall(e.contributions)}
-        <div class="wf-row"><b>Прогноз для клиента</b><div style="height:1px;background:#E3E7ED"></div><b class="num" style="text-align:right">${fmtProb(e.probability)}</b></div>
-        <div class="legend"><span><span class="dot" style="background:#B3261E"></span>повышает риск</span><span><span class="dot" style="background:#3D6FA8"></span>снижает риск</span></div>
+        ${waterfall(e.contributions, e.base, e.probability)}
+        <div class="legend"><span><span class="dot" style="background:#B5473C"></span>повышает риск</span><span><span class="dot" style="background:#5679B0"></span>снижает риск</span></div>
       </div>
       <div class="stack" style="flex:2 1 320px;gap:12px">
         <div class="box grey"><span class="sub">Главный фактор риска</span><b style="font-size:15px">${esc(e.main_factor)}</b></div>
-        <div class="box blue"><span class="sub" style="color:#1E4D8C;font-weight:600">Рекомендуемое действие</span><span style="font-size:15px;line-height:1.5">${esc(e.action || "Действий не требуется")}</span></div>
+        <div class="box blue"><span class="sub" style="color:#2B4C8C;font-weight:600">Рекомендуемое действие</span><span style="font-size:15px;line-height:1.5">${esc(e.action || "Действий не требуется")}</span></div>
         <div class="grid" style="grid-template-columns:1fr 1fr">
           <div class="group-box"><span class="sub">Ценность</span><b>${esc(e.value)}</b></div>
           <div class="group-box"><span class="sub">Остаток на счетах</span><b>${e.balance != null ? fmtInt(e.balance) + " у.е." : "—"}</b></div>
@@ -337,20 +323,29 @@ function renderSegments() {
   const avg = state.run.summary.expected_share;
   if (!a.segments.length) { $("#segments").innerHTML = `<h3>Прогноз ухода по сегментам</h3><div class="empty">Нет данных для разрезов</div>`; return; }
   const seg = a.segments[Math.min(state.cut, a.segments.length - 1)];
-  const max = Math.max(...seg.rows.map((r) => r.mean_p), avg) * 1.1;
+  // запас сверху, чтобы подпись над самым высоким столбиком не обрезалась
+  const max = Math.max(...seg.rows.map((r) => r.mean_p), avg) * 1.2;
   $("#segments").innerHTML = `
     <div class="head-line"><h3>Прогноз ухода по сегментам</h3>
       <div class="tabs" role="group" aria-label="Разрез">${a.segments.map((s, i) => `<button type="button" data-i="${i}" aria-pressed="${i === state.cut}" class="${i === state.cut ? "on" : ""}">${esc(s.name)}</button>`).join("")}</div></div>
-    ${barChart(seg.rows.map((r) => ({ label: r.label, note: fmtInt(r.count) + " кл.", value: r.mean_p, color: r.mean_p > avg ? "#B3261E" : "#3D6FA8", text: fmtPct(r.mean_p) })), max, { line: avg, height: 26, bg: true })}
+    ${columnChart(seg.rows.map((r) => ({ label: r.label, note: fmtInt(r.count) + " кл.", value: r.mean_p, color: r.mean_p > avg ? "#B5473C" : "#5679B0", text: fmtPct(r.mean_p) })), max, { line: avg })}
     <div class="legend"><span><span style="width:18px;border-top:2px dashed #5B6573"></span>среднее ${fmtPct(avg)}</span></div>`;
   $("#segments").querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { state.cut = Number(b.dataset.i); renderSegments(); }));
 }
 
 // ---------- О модели ----------
 
-const MODEL_COLORS = { CatBoost: "#1E4D8C", RandomForest: "#E0A030", LogisticRegression: "#8A97A8" };
 const MODEL_NAMES = { CatBoost: "CatBoost", RandomForest: "Random Forest", LogisticRegression: "Logistic Regression" };
-const BALANCING_NAMES = { weights: "взвешивание классов", smote: "SMOTENC" };
+const METRIC_HINTS = {
+  "PR-AUC": "Как точно модель находит уходящих",
+  "ROC-AUC": "Как хорошо модель отличает уходящих от остальных",
+  "Precision": "Сколько из отмеченных моделью ушли на самом деле",
+  "Recall": "Какую часть ушедших модель нашла",
+};
+
+// Название колонки со значком i: пояснение появляется при наведении или по Tab
+const metricTh = (name, right = false) => `<th scope="col">${name}
+  <span class="hint ${right ? "right" : ""}" tabindex="0" aria-label="${esc(METRIC_HINTS[name])}">i<span class="tip" aria-hidden="true">${esc(METRIC_HINTS[name])}</span></span></th>`;
 
 async function renderModel() {
   view.innerHTML = `<div class="page"><div class="spinner">Загрузка…</div></div>`;
@@ -359,84 +354,46 @@ async function renderModel() {
     catch (e) { view.innerHTML = `<div class="page"><div class="card error">${esc(e.message)}</div></div>`; return; }
   }
   const m = state.model;
-  state.modelSel = state.modelSel || m.model;
   const rows = m.comparison.filter((r) => r.balancing === m.balancing);
-  const sel = rows.find((r) => r.model === state.modelSel) || rows[0];
-
-  const cards = [
-    ["PR-AUC", fmt2(sel.pr_auc), `Качество поиска уходящих клиентов при всех порогах. У случайного выбора ${fmt2(m.val_churned / m.val_size)}.`],
-    ["Recall (полнота)", fmtPct(sel.recall, 0), "Доля найденных моделью среди всех ушедших клиентов."],
-    ["Precision (точность)", fmtPct(sel.precision, 0), "Доля действительно ушедших среди клиентов, отмеченных моделью."],
-    ["ROC-AUC", fmt2(sel.roc_auc), "Вероятность того, что модель оценит уходящего клиента выше лояльного."],
-  ];
-  const series = (key) => rows.map((r) => ({ points: m.curves[r.model][key], color: MODEL_COLORS[r.model], width: r.model === sel.model ? 3.5 : 1.8 }));
-  const order = Object.keys(m.importance);
-  const legend = `<div class="legend">${rows.map((r) => `<span><span style="width:16px;height:3px;background:${MODEL_COLORS[r.model]}"></span>${MODEL_NAMES[r.model]}</span>`).join("")}</div>`;
 
   view.innerHTML = `<div class="page">
-    <h1 style="font-size:24px">О модели</h1>
+    <div class="stack" style="gap:4px"><h1 style="font-size:24px">О модели</h1>
+      <span class="sub">Действующая модель: <b>${MODEL_NAMES[m.model] || m.model}</b></span></div>
 
+    <div class="stack" style="gap:4px"><h2 style="font-size:18px">Сравнение моделей</h2><span class="sub">Проверочная выборка. Выбрана модель с лучшим PR-AUC</span></div>
     <section class="card">
-      <div class="stack"><h2 style="font-size:18px">Сравнение моделей</h2><span class="sub">Нажмите на строку, чтобы посмотреть подробности ниже.</span></div>
       <div class="table-box"><table>
-        <thead><tr><th scope="col">Модель</th><th scope="col" style="background:#E8EFF8;color:#1E4D8C">PR-AUC</th><th scope="col">ROC-AUC</th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">F1</th></tr></thead>
-        <tbody>${rows.map((r) => `<tr class="click ${r.model === sel.model ? "selected" : ""}" data-m="${r.model}" tabindex="0">
+        <thead><tr><th scope="col">Модель</th>${metricTh("PR-AUC")}${metricTh("ROC-AUC")}${metricTh("Precision", true)}${metricTh("Recall", true)}</tr></thead>
+        <tbody>${rows.map((r) => `<tr class="${r.model === m.model ? "selected" : ""}">
           <td><b>${MODEL_NAMES[r.model]}</b> ${r.model === m.model ? `<span class="badge ok">используется</span>` : ""}</td>
-          <td class="num" style="background:#F5F8FC"><b>${fmt2(r.pr_auc)}</b></td><td class="num">${fmt2(r.roc_auc)}</td>
-          <td class="num">${fmtPct(r.precision, 0)}</td><td class="num">${fmtPct(r.recall, 0)}</td><td class="num">${fmt2(r.f1)}</td></tr>`).join("")}</tbody></table></div>
+          <td class="num"><b>${fmt2(r.pr_auc)}</b></td><td class="num">${fmt2(r.roc_auc)}</td>
+          <td class="num">${fmtPct(r.precision, 0)}</td><td class="num">${fmtPct(r.recall, 0)}</td></tr>`).join("")}</tbody></table></div>
     </section>
 
-    <div class="head-line" style="justify-content:flex-start"><h2 style="font-size:18px">Качество модели ${MODEL_NAMES[sel.model]}</h2>
-      <span class="sub">на проверочной части: ${fmtInt(m.val_size)} клиентов, из них ${fmtInt(m.val_churned)} ушли</span></div>
-    <section class="grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">${cards.map(([n, v, t]) => `
-      <div class="kpi" style="padding:18px"><span class="sub">${n}</span><span class="val" style="font-size:26px">${v}</span><span style="font-size:13px;line-height:1.45;color:#3A4452">${t}</span></div>`).join("")}</section>
-
-    <section class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">
-      <div class="card tight"><h3>Кривая «точность — полнота» (PR)</h3>
-        ${curveChart(series("pr"), { x: "Recall", y: "Precision", base: m.val_churned / m.val_size, title: "PR-кривые моделей" })}
-        ${legend}
-        <span class="sub">Пунктир показывает результат случайного выбора</span></div>
-      <div class="card tight"><h3>ROC-кривая</h3>
-        ${curveChart(series("roc"), { x: "Доля ложных тревог", y: "Полнота", diag: true, title: "ROC-кривые моделей" })}
-        ${legend}
-        <span class="sub">Пунктир показывает результат случайного выбора</span></div>
-    </section>
-
+    <div class="stack" style="gap:4px"><h2 style="font-size:18px">Оценка выбранной модели</h2><span class="sub">Тестовая выборка</span></div>
     <section class="row">
-      <div class="card tight" style="flex:1 1 380px"><h3>Матрица ошибок</h3>
-        <div class="cm"><span></span><span class="sub" style="text-align:center">Прогноз: уйдёт</span><span class="sub" style="text-align:center">Прогноз: останется</span>
-          <span class="sub" style="display:flex;align-items:center">Факт: ушёл</span>
-          <div class="c" style="background:#1E4D8C;color:#fff"><b>${fmtInt(sel.tp)}</b>найдены</div>
-          <div class="c" style="background:#FBE9E7;color:#8C1D18"><b>${fmtInt(sel.fn)}</b>пропущены</div>
-          <span class="sub" style="display:flex;align-items:center">Факт: остался</span>
-          <div class="c" style="background:#FFF1D6;color:#7A4A00"><b>${fmtInt(sel.fp)}</b>лишний контакт</div>
-          <div class="c" style="background:#E8EFF8;color:#1E4D8C"><b>${fmtInt(sel.tn)}</b>верно</div></div></div>
-      <div class="card tight" style="flex:1 1 380px"><h3>Калибровка ${MODEL_NAMES[m.model]}: можно ли верить процентам</h3>
-        ${curveChart([{ points: m.calibration, color: "#1E4D8C", width: 2.5, dots: true }], { x: "Прогноз модели", y: "Фактически ушли", diag: true, title: "Калибровочная кривая" })}
-        <span style="font-size:13px;line-height:1.45;color:#3A4452">Чем ближе точки к диагонали, тем точнее проценты: среди клиентов с прогнозом около 60 % действительно уходят около 60 %. Brier score: ${fmt2(m.metrics.brier)}.</span></div>
-    </section>
-
-    <section class="card tight">
-      <div class="stack"><h3>Как значения признаков влияют на риск (${MODEL_NAMES[m.model]})</h3>
-        <span class="sub">Каждая точка — клиент. Правее центра — признак повышает риск, левее — снижает. Цвет — значение признака.</span></div>
-      <div class="stack" style="gap:6px">${beeswarm(m.swarm, order, m.feature_names)}</div>
-      <div class="legend" style="justify-content:space-between;padding-left:192px"><span>← снижает риск</span>
-        <span>значение признака: низкое <span style="width:80px;height:8px;border-radius:4px;background:linear-gradient(90deg,#3D6FA8,#E0A030,#B3261E)"></span> высокое</span><span>повышает риск →</span></div>
-    </section>
-
-    <section class="card">
-      <div class="stack"><h2 style="font-size:18px">Обученные модели</h2><span class="sub">Каждое обучение записывается в базу. Новые прогнозы строит действующая модель.</span></div>
-      <div class="table-box"><table>
-        <thead><tr><th scope="col">№</th><th scope="col">Дата обучения</th><th scope="col">Алгоритм</th><th scope="col">Балансировка</th><th scope="col">Порог</th><th scope="col">PR-AUC</th><th scope="col">ROC-AUC</th><th scope="col">Статус</th></tr></thead>
-        <tbody>${(state.models || []).map((r) => `<tr><td><b>${r.id}</b></td><td class="num">${esc(r.trained_at)}</td>
-          <td>${esc(MODEL_NAMES[r.algorithm] || r.algorithm)}</td><td>${esc(BALANCING_NAMES[r.balancing] || r.balancing || "—")}</td>
-          <td class="num">${r.threshold != null ? fmt2(r.threshold) : "—"}</td><td class="num">${r.pr_auc != null ? fmt2(r.pr_auc) : "—"}</td>
-          <td class="num">${r.roc_auc != null ? fmt2(r.roc_auc) : "—"}</td>
-          <td>${r.is_active ? `<span class="badge ok">действующая</span>` : `<span class="sub">—</span>`}</td></tr>`).join("")}</tbody></table></div>
+      <div style="flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:16px">
+      <div class="kpis" style="grid-template-columns:repeat(4, minmax(0, 1fr));gap:12px">
+        <div class="kpi" style="padding:12px 14px;gap:2px"><span class="cap sub">PR-AUC</span><span class="val" style="font-size:22px">${fmt2(m.metrics.pr_auc)}</span></div>
+        <div class="kpi" style="padding:12px 14px;gap:2px"><span class="cap sub">ROC-AUC</span><span class="val" style="font-size:22px">${fmt2(m.metrics.roc_auc)}</span></div>
+        <div class="kpi" style="padding:12px 14px;gap:2px"><span class="cap sub">Precision</span><span class="val" style="font-size:22px">${fmtPct(m.metrics.precision, 0)}</span></div>
+        <div class="kpi" style="padding:12px 14px;gap:2px"><span class="cap sub">Recall</span><span class="val" style="font-size:22px">${fmtPct(m.metrics.recall, 0)}</span></div>
+      </div>
+      <div class="card tight" style="flex:1;display:flex;flex-direction:column">
+        <div class="stack" style="gap:4px"><h3>Как часто модель ошибается</h3><span class="sub">Порог ${fmt2(m.threshold)}</span></div>
+        <div class="cm" style="margin:auto 0"><span></span><span class="sub" style="text-align:center">Прогноз: уйдёт</span><span class="sub" style="text-align:center">Прогноз: останется</span>
+          <span class="sub" style="display:flex;align-items:center">Ушёл</span>
+          <div class="c" style="background:#2B4C8C;color:#fff"><b>${fmtInt(m.metrics.tp)}</b>найдены</div>
+          <div class="c" style="background:#FBE9E7;color:#9A3A31"><b>${fmtInt(m.metrics.fn)}</b>пропущены</div>
+          <span class="sub" style="display:flex;align-items:center">Остался</span>
+          <div class="c" style="background:#FFF1D6;color:#7A4A00"><b>${fmtInt(m.metrics.fp)}</b>лишний контакт</div>
+          <div class="c" style="background:#E8EFF8;color:#2B4C8C"><b>${fmtInt(m.metrics.tn)}</b>верно</div></div></div>
+      </div>
+      <div class="card tight" style="flex:1 1 380px;min-width:0"><h3>Можно ли верить процентам</h3>
+        ${curveChart([{ points: m.calibration, color: "#2B4C8C", width: 2.5, dots: true }], { x: "Прогноз модели", y: "Фактически ушли", diag: true, title: "Калибровочная кривая" })}
+        <span class="sub">Чем ближе точки к диагонали, тем точнее проценты. Среди клиентов с прогнозом около 60 % уходят около 60 %</span></div>
     </section>
   </div>`;
-
-  view.querySelectorAll("tr[data-m]").forEach((tr) => tr.addEventListener("click", () => { state.modelSel = tr.dataset.m; renderModel(); }));
 }
 
 // ---------- История ----------
@@ -454,7 +411,7 @@ function historyActions(r) {
   if (!r.can_open) return "";
   const pub = r.can_publish
     ? `<button type="button" class="link-btn" data-pub="${r.id}" data-on="${r.published ? 0 : 1}">${r.published ? "Снять с публикации" : "Опубликовать"}</button>` : "";
-  return `<div style="display:flex;gap:12px;justify-content:flex-end;flex-wrap:wrap">
+  return `<div class="row-actions">
     <button type="button" class="link-btn" data-open="${r.id}">Открыть</button><button type="button" class="link-btn" data-csv="${r.id}">CSV</button>${pub}</div>`;
 }
 
@@ -481,8 +438,7 @@ async function renderHistory() {
         <td class="sub">${esc(r.username)}</td><td>${statusCell(r)}</td><td>${historyActions(r)}</td></tr>`;
 
   view.innerHTML = `<div class="page">
-    <div class="stack"><h1 style="font-size:24px">${manager ? "Опубликованные результаты" : "История прогнозов"}</h1>
-      ${manager ? `<span class="sub">Прогнозы, которые аналитики передали для работы с клиентами</span>` : ""}</div>
+    <div class="stack"><h1 style="font-size:24px">${manager ? "Опубликованные результаты" : "История прогнозов"}</h1></div>
     <div class="error" id="hist-error" role="alert"></div>
     <section class="card" style="padding:8px">${runs.length ? `<div class="table-box" style="border:none"><table>
       <thead><tr>${head}</tr></thead><tbody>${runs.map(row).join("")}</tbody></table></div>`
@@ -528,8 +484,8 @@ const roleOptions = (sel) => Object.entries(ROLE_NAMES).filter(([k]) => k !== "a
 
 async function renderUsers() {
   view.innerHTML = `<div class="page"><div class="spinner">Загрузка…</div></div>`;
-  let users, roles;
-  try { [users, roles] = await Promise.all([api("/users"), api("/roles")]); } catch (e) { view.innerHTML = `<div class="page"><div class="card error">${esc(e.message)}</div></div>`; return; }
+  let users;
+  try { users = await api("/users"); } catch (e) { view.innerHTML = `<div class="page"><div class="card error">${esc(e.message)}</div></div>`; return; }
 
   view.innerHTML = `<div class="page">
     <h1 style="font-size:24px">Пользователи</h1>
@@ -543,7 +499,6 @@ async function renderUsers() {
         <button class="btn" type="submit">Создать</button>
       </form>
       <div class="error" id="nu-error" role="alert"></div>
-      <div class="stack" style="gap:4px;margin-top:8px">${roles.map((r) => `<span class="sub"><b>${esc(ROLE_NAMES[r.name] || r.name)}</b>: ${esc(r.description)}</span>`).join("")}</div>
     </section>
 
     <section class="card" style="padding:8px"><div class="table-box" style="border:none"><table>
