@@ -16,6 +16,28 @@ const state = {
 };
 
 const view = document.getElementById("view");
+
+// Значки в заголовках карточек (контур, цвет задаётся классом .ico)
+const ICONS = {
+  upload: '<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M5 20h14"/>',
+  results: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+  churn: '<path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1"/><circle cx="9.5" cy="7.5" r="3.5"/><path d="M17 11l4 4M21 11l-4 4"/>',
+  users: '<path d="M17 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1"/><circle cx="10" cy="7.5" r="3.5"/><path d="M21 19v-1a4 4 0 0 0-3-3.8M16 4.2a3.5 3.5 0 0 1 0 6.6"/>',
+  wallet: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M16 15h2"/>',
+  pie: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',
+  list: '<path d="M4 6h16M4 12h10M4 18h6"/>',
+  user: '<path d="M17 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1"/><circle cx="10" cy="7.5" r="3.5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  segments: '<path d="M5 20V12M12 20V6M19 20v-9"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/>',
+  star: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
+  gem: '<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+};
+const icon = (name, size = 22) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+// Заголовок карточки: значок, название, описание под ним и необязательный элемент справа
+const cardHead = (ico, title, desc = "", side = "") => `<div class="card-head">${icon(ico)}
+  <div class="stack"><h3>${title}</h3>${desc ? `<span class="sub">${desc}</span>` : ""}</div>${side ? `<div class="side">${side}</div>` : ""}</div>`;
 const $ = (sel) => document.querySelector(sel);
 
 // ---------- Запросы к серверу ----------
@@ -66,7 +88,7 @@ function renderLogin() {
   view.innerHTML = `
   <div class="login-wrap"><div class="login">
     <div class="brand">
-      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#2B4C8C"></rect><path d="M10 27 L17 19 L22 23 L30 13" stroke="#FFFFFF" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="30" cy="13" r="2.6" fill="#F2B544"></circle></svg>
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#30489A"></rect><path d="M10 27 L17 19 L22 23 L30 13" stroke="#FFFFFF" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="30" cy="13" r="2.6" fill="#F2B544"></circle></svg>
       <div>Прогноз оттока клиентов<small>Информационная система коммерческого банка</small></div>
     </div>
     <form id="login-form">
@@ -111,15 +133,16 @@ function uploadCard() {
   const f = state.file;
   const check = state.run ? checkLine(state.run) : "";
   return `<section class="card">
-    <h3>Загрузка данных клиентов</h3>
+    ${cardHead("upload", "Загрузка данных клиентов")}
     <div class="upload">
-      <label class="drop" id="drop" for="file">
-        <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#2B4C8C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path><path d="M9 14h6M9 17h4"></path></svg>
+      <label class="drop ${f ? "has-file" : ""}" id="drop" for="file">
+        ${f ? `<span class="file-ico">${icon("file")}</span>` : icon("file", 32)}
         <div class="stack" style="flex:1;min-width:0">
           <span class="drop-name">${f ? esc(f.name) : "Выберите или перетащите файл"}</span>
-          <span class="sub">${f ? (f.size / 1024).toFixed(0) + " КБ" : "CSV или Excel с данными клиентов"}</span>
+          <span class="sub">${f ? (f.size / 1024).toFixed(0) + " КБ · файл выбран" : "CSV или Excel с данными клиентов"}</span>
         </div>
-        <span class="btn ghost">${f ? "Другой файл" : "Выбрать файл"}</span>
+        <span class="btn ghost">${f ? "Заменить" : "Выбрать файл"}</span>
+        ${f ? `<button class="icon-btn" id="file-clear" type="button" aria-label="Убрать файл" title="Убрать файл">${icon("close", 20).replace('class="ico"', 'class="ico" style="stroke:currentColor"')}</button>` : ""}
       </label>
       <input type="file" id="file" accept=".csv,.xlsx,.xls" hidden>
       <button class="btn" id="run-btn" type="button" ${f ? "" : "disabled"}>Рассчитать прогноз</button>
@@ -151,6 +174,9 @@ function bindUpload() {
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
   drop.addEventListener("drop", (e) => { e.preventDefault(); choose(e.dataTransfer.files[0]); });
+  // крестик убирает выбранный файл до расчёта, не открывая окно выбора файла
+  const clear = $("#file-clear");
+  if (clear) clear.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); state.file = null; renderMain(); });
 
   $("#run-btn").addEventListener("click", async () => {
     const btn = $("#run-btn");
@@ -174,49 +200,47 @@ function bindUpload() {
 
 function renderResults() {
   const s = state.run.summary;
-  const groupRow = (g, title, range) => `<div><span class="dot" style="background:${COLORS[g]}"></span>
-    <b>${title}</b><span class="sub">${range}</span><span class="num">${fmtInt(s.groups[g].count)} · ${fmtPct(s.groups[g].share)}</span></div>`;
+  const groupCol = (g, title, range) => `<div><span class="name"><span class="dot" style="background:${COLORS[g]}"></span>${title}</span>
+    <span class="count num">${fmtInt(s.groups[g].count)}</span><span class="sub num">${fmtPct(s.groups[g].share)} · ${range}</span></div>`;
+  const kpi = (ico, cap, val, hero = false) => `<div class="kpi with-ico ${hero ? "hero" : ""}">${icon(ico)}<div class="stack"><span class="cap">${cap}</span><span class="val num">${val}</span></div></div>`;
 
   $("#results").innerHTML = `
-  <section class="stack" style="gap:16px">
-    <h2>Результаты</h2>
-    <div class="kpis">
-      <div class="kpi hero"><span class="cap">Ожидаемый отток</span>
-        <span class="val">${fmtInt(s.expected_churn)} клиентов<span class="pct">${fmtPct(s.expected_share)}</span></span></div>
-      <div class="kpi"><span class="cap">Клиентов в расчёте</span><span class="val">${fmtInt(s.clients)}</span></div>
-      ${s.balance_at_risk != null ? `<div class="kpi"><span class="cap">Остатки клиентов высокого риска</span><span class="val">${fmtMoney(s.balance_at_risk)}</span></div>` : ""}
-    </div>
-    <div class="row">
-      <div class="card tight" style="flex:1 1 360px"><h3>Группы риска</h3>
+  <section class="stack" style="gap:20px">
+    <h2 class="section-title">${icon("results", 24)}Результаты</h2>
+    <div class="main-grid">
+      ${kpi("churn", "Ожидаемый отток", `${fmtInt(s.expected_churn)} клиентов<span class="pct">${fmtPct(s.expected_share)}</span>`, true)}
+      <div class="kpi-pair">
+        ${kpi("users", "Клиентов в расчёте", fmtInt(s.clients))}
+        ${s.balance_at_risk != null ? kpi("wallet", "Остатки клиентов высокого риска", fmtMoney(s.balance_at_risk)) : ""}
+      </div>
+      <div class="card">${cardHead("pie", "Группы риска")}
         <div class="donut-wrap">${donutChart(s.groups, s.clients)}
-          <div class="risk-legend">${groupRow("высокий", "Высокий", "от 50 %")}${groupRow("средний", "Средний", "30–50 %")}${groupRow("низкий", "Низкий", "до 30 %")}</div>
+          <div class="risk-legend">${groupCol("высокий", "Высокий", "от 50 %")}${groupCol("средний", "Средний", "30–50 %")}${groupCol("низкий", "Низкий", "до 30 %")}</div>
         </div></div>
-      <div class="card tight" style="flex:2 1 520px">
-        <h3>Что сильнее всего влияет на отток</h3>
-        ${barChart(s.importance.map((i) => ({ label: i.name, value: i.share, color: COLORS.основной, text: fmtPct(i.share) })), s.importance[0].share, { height: 8, round: true })}
+      <div class="card">
+        ${cardHead("list", "Что сильнее всего влияет на отток", "Доля влияния признака на прогноз по всем клиентам")}
+        ${barChart(s.importance.map((i, k) => ({ label: i.name, value: i.share, color: k < 3 ? COLORS.основной : COLORS.светлый, text: fmtPct(i.share), strong: k < 3 })), s.importance[0].share, { height: 8, round: true })}
       </div>
     </div>
   </section>
 
   <section class="card">
-    <div class="head-line">
-      <div class="stack"><h3>Клиенты</h3><span class="sub">Нажмите на строку, чтобы увидеть объяснение по клиенту.</span></div>
-      <button class="btn outline" id="dl-btn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"></path><path d="M7 10l5 5 5-5"></path><path d="M5 20h14"></path></svg>Скачать список (CSV)</button>
-    </div>
+    ${cardHead("user", "Клиенты", "Нажмите на строку, чтобы увидеть объяснение по клиенту", `<button class="btn outline" id="dl-btn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"></path><path d="M7 10l5 5 5-5"></path><path d="M5 20h14"></path></svg>Скачать список (CSV)</button>`)}
     <div class="filters">
       <div class="field"><label for="f-group">Группа риска</label>
         <select class="select" id="f-group"><option value="">Все группы</option><option>высокий</option><option>средний</option><option>низкий</option></select></div>
       <div class="field"><label for="f-factor">Фактор риска</label><select class="select" id="f-factor"><option value="">Все факторы</option></select></div>
-      <div class="field"><label for="f-sort">Сортировка</label>
+      <div class="field" style="flex-grow:1.6"><label for="f-sort">Сортировка</label>
         <select class="select" id="f-sort"><option value="priority">По приоритету (вероятность × ценность)</option><option value="probability">По вероятности ухода</option></select></div>
       <div class="field"><label for="f-q">Поиск по ID клиента</label><input class="input" id="f-q" type="search" placeholder="например, 15634602"></div>
+      <button class="btn ghost" id="f-reset" type="button">Сбросить</button>
     </div>
     <div id="clients"><div class="spinner">Загрузка…</div></div>
   </section>
 
   <section class="card" id="explain" hidden></section>
 
-  <section class="card tight" id="segments"></section>`;
+  <section class="card" id="segments"></section>`;
 
   $("#f-group").value = state.filters.risk_group;
   $("#f-q").value = state.filters.q;
@@ -230,6 +254,16 @@ function renderResults() {
     timer = setTimeout(() => { state.filters.q = e.target.value.trim(); state.page = 1; loadClients(); }, 300);
   });
   $("#dl-btn").addEventListener("click", () => download(state.runId, state.filters).catch((e) => alertBox(e.message)));
+  $("#f-reset").addEventListener("click", () => {
+    clearTimeout(timer);
+    state.filters = { risk_group: "", factor: "", q: "", sort: "priority" };
+    state.page = 1;
+    $("#f-group").value = "";
+    $("#f-factor").value = "";
+    $("#f-q").value = "";
+    $("#f-sort").value = "priority";
+    loadClients();
+  });
 
   renderSegments();
   loadClients();
@@ -295,23 +329,21 @@ async function showExplain(id, scroll = true) {
   let e;
   try { e = await api(`/forecasts/${state.runId}/clients/${encodeURIComponent(id)}`); } catch (err) { return; }
   box.hidden = false;
+  const fact = (ico, cap, val) => `<div class="fact">${icon(ico, 20)}<div class="stack" style="gap:2px"><span class="sub">${cap}</span><b>${val}</b></div></div>`;
   box.innerHTML = `
-    <div class="head-line">
-      <div class="stack" style="flex:1;min-width:0"><h3>Почему клиент ${esc(e.client_id)} в группе риска</h3><span class="sub">Каждый признак сдвигает прогноз от среднего клиента к итогу (SHAP, процентные пункты)</span></div>
-      <div class="risk-head"><span class="badge ${riskClass[e.risk_group]}">${esc(e.risk_group)} риск</span><b>${fmtProb(e.probability)}</b></div>
-    </div>
-    <div class="row" style="gap:24px">
-      <div class="stack" style="flex:3 1 560px;gap:10px">
+    ${cardHead("search", `Почему клиент ${esc(e.client_id)} в группе риска`, "Каждый признак сдвигает прогноз от среднего клиента к итогу (SHAP, процентные пункты)")}
+    <div class="explain-grid">
+      <div class="stack" style="gap:10px">
         ${waterfall(e.contributions, e.base, e.probability)}
-        <div class="legend"><span><span class="dot" style="background:#B5473C"></span>повышает риск</span><span><span class="dot" style="background:#5679B0"></span>снижает риск</span></div>
+        <div class="legend"><span><span class="dot" style="background:${COLORS.высокий}"></span>повышает риск</span><span><span class="dot" style="background:${COLORS.минус}"></span>снижает риск</span></div>
       </div>
-      <div class="stack" style="flex:2 1 320px;gap:12px">
-        <div class="box grey"><span class="sub">Главный фактор риска</span><b style="font-size:15px">${esc(e.main_factor)}</b></div>
-        <div class="box blue"><span class="sub" style="color:#2B4C8C;font-weight:600">Рекомендуемое действие</span><span style="font-size:15px;line-height:1.5">${esc(e.action || "Действий не требуется")}</span></div>
-        <div class="grid" style="grid-template-columns:1fr 1fr">
-          <div class="group-box"><span class="sub">Ценность</span><b>${esc(e.value)}</b></div>
-          <div class="group-box"><span class="sub">Остаток на счетах</span><b>${e.balance != null ? fmtInt(e.balance) + " у.е." : "—"}</b></div>
-        </div>
+      <div class="facts">
+        <div class="head-line" style="align-items:flex-start"><div class="stack" style="gap:2px"><span class="sub">Вероятность ухода</span><span class="prob num">${fmtProb(e.probability)}</span></div>
+          <span class="badge ${riskClass[e.risk_group]}">${esc(e.risk_group)} риск</span></div>
+        <div class="divider"></div>${fact("star", "Главный фактор риска", esc(e.main_factor))}
+        <div class="divider"></div>${fact("gem", "Ценность клиента", esc(e.value))}
+        <div class="divider"></div>${fact("wallet", "Остаток на счетах", e.balance != null ? fmtInt(e.balance) + " у.е." : "—")}
+        <div class="action"><span class="sub">Рекомендуемое действие</span><span>${esc(e.action || "Действий не требуется")}</span></div>
       </div>
     </div>`;
   if (scroll) box.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -321,15 +353,14 @@ async function showExplain(id, scroll = true) {
 function renderSegments() {
   const a = state.run.summary.analysis;
   const avg = state.run.summary.expected_share;
-  if (!a.segments.length) { $("#segments").innerHTML = `<h3>Прогноз ухода по сегментам</h3><div class="empty">Нет данных для разрезов</div>`; return; }
+  if (!a.segments.length) { $("#segments").innerHTML = `${cardHead("segments", "Прогноз ухода по сегментам")}<div class="empty">Нет данных для разрезов</div>`; return; }
   const seg = a.segments[Math.min(state.cut, a.segments.length - 1)];
   // запас сверху, чтобы подпись над самым высоким столбиком не обрезалась
   const max = Math.max(...seg.rows.map((r) => r.mean_p), avg) * 1.2;
   $("#segments").innerHTML = `
-    <div class="head-line"><h3>Прогноз ухода по сегментам</h3>
-      <div class="tabs" role="group" aria-label="Разрез">${a.segments.map((s, i) => `<button type="button" data-i="${i}" aria-pressed="${i === state.cut}" class="${i === state.cut ? "on" : ""}">${esc(s.name)}</button>`).join("")}</div></div>
-    ${columnChart(seg.rows.map((r) => ({ label: r.label, note: fmtInt(r.count) + " кл.", value: r.mean_p, color: r.mean_p > avg ? "#B5473C" : "#5679B0", text: fmtPct(r.mean_p) })), max, { line: avg })}
-    <div class="legend"><span><span style="width:18px;border-top:2px dashed #5B6573"></span>среднее ${fmtPct(avg)}</span></div>`;
+    ${cardHead("segments", "Прогноз ухода по сегментам", "", `<div class="tabs" role="group" aria-label="Разрез">${a.segments.map((s, i) => `<button type="button" data-i="${i}" aria-pressed="${i === state.cut}" class="${i === state.cut ? "on" : ""}">${esc(s.name)}</button>`).join("")}</div>`)}
+    ${columnChart(seg.rows.map((r) => ({ label: r.label, note: fmtInt(r.count) + " кл.", value: r.mean_p, color: r.mean_p > avg ? COLORS.высокий : COLORS.минус, text: fmtPct(r.mean_p) })), max, { line: avg })}
+    <div class="legend"><span><span style="width:18px;border-top:2px dashed #98A0B3"></span>среднее ${fmtPct(avg)}</span></div>`;
   $("#segments").querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { state.cut = Number(b.dataset.i); renderSegments(); }));
 }
 
@@ -383,14 +414,14 @@ async function renderModel() {
         <div class="stack" style="gap:4px"><h3>Как часто модель ошибается</h3><span class="sub">Порог ${fmt2(m.threshold)}</span></div>
         <div class="cm" style="margin:auto 0"><span></span><span class="sub" style="text-align:center">Прогноз: уйдёт</span><span class="sub" style="text-align:center">Прогноз: останется</span>
           <span class="sub" style="display:flex;align-items:center">Ушёл</span>
-          <div class="c" style="background:#2B4C8C;color:#fff"><b>${fmtInt(m.metrics.tp)}</b>найдены</div>
-          <div class="c" style="background:#FBE9E7;color:#9A3A31"><b>${fmtInt(m.metrics.fn)}</b>пропущены</div>
+          <div class="c" style="background:#30489A;color:#fff"><b>${fmtInt(m.metrics.tp)}</b>найдены</div>
+          <div class="c" style="background:#FBEAE7;color:#A8443A"><b>${fmtInt(m.metrics.fn)}</b>пропущены</div>
           <span class="sub" style="display:flex;align-items:center">Остался</span>
           <div class="c" style="background:#FFF1D6;color:#7A4A00"><b>${fmtInt(m.metrics.fp)}</b>лишний контакт</div>
-          <div class="c" style="background:#E8EFF8;color:#2B4C8C"><b>${fmtInt(m.metrics.tn)}</b>верно</div></div></div>
+          <div class="c" style="background:#EDF1F9;color:#30489A"><b>${fmtInt(m.metrics.tn)}</b>верно</div></div></div>
       </div>
       <div class="card tight" style="flex:1 1 380px;min-width:0"><h3>Можно ли верить процентам</h3>
-        ${curveChart([{ points: m.calibration, color: "#2B4C8C", width: 2.5, dots: true }], { x: "Прогноз модели", y: "Фактически ушли", diag: true, title: "Калибровочная кривая" })}
+        ${curveChart([{ points: m.calibration, color: "#30489A", width: 2.5, dots: true }], { x: "Прогноз модели", y: "Фактически ушли", diag: true, title: "Калибровочная кривая" })}
         <span class="sub">Чем ближе точки к диагонали, тем точнее проценты. Среди клиентов с прогнозом около 60 % уходят около 60 %</span></div>
     </section>
   </div>`;

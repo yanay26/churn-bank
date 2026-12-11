@@ -13,3 +13,8 @@ runs/*
 !data/.gitkeep
 !models/.gitkeep
 !runs/.gitkeep
+
+# локальные копии и тестовые запуски, в репозиторий не попадают
+_backup_ui_*/
+_old_runs/
+runs_before_video/

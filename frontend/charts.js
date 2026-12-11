@@ -1,9 +1,9 @@
 // Графики без внешних библиотек: полосы, столбики, круговая диаграмма, кривые
 
 const COLORS = {
-  высокий: "#B5473C", средний: "#D9A441", низкий: "#B7CBE6",
-  // основной цвет и цвет «снижает риск»
-  основной: "#2B4C8C", минус: "#5679B0",
+  высокий: "#C2574C", средний: "#E0A64B", низкий: "#CCD8EC",
+  // основной цвет, светлый цвет второстепенных полос и цвет «снижает риск»
+  основной: "#30489A", светлый: "#B7C4E2", минус: "#7590CC",
 };
 
 // Защита от вставки HTML из данных
@@ -26,18 +26,19 @@ function donutChart(groups, total) {
   const parts = ["высокий", "средний", "низкий"].map((g) => {
     const from = acc * 100;
     acc += groups[g].share;
-    return `${COLORS[g]} ${from}% ${acc * 100}%`;
+    // тонкий белый промежуток между частями кольца
+    return `${COLORS[g]} ${from}% ${Math.max(from, acc * 100 - 0.6)}%, #fff ${Math.max(from, acc * 100 - 0.6)}% ${acc * 100}%`;
   });
   const label = ["высокий", "средний", "низкий"].map((g) => `${g} ${fmtPct(groups[g].share)}`).join(", ");
   return `<div class="donut" role="img" aria-label="Группы риска: ${label}" style="background: conic-gradient(${parts.join(",")})">
-    <div class="donut-hole"><b style="font-size:20px">${fmtInt(total)}</b><span class="sub">клиентов</span></div></div>`;
+    <div class="donut-hole"><b class="num">${fmtInt(total)}</b><span class="sub">клиентов</span></div></div>`;
 }
 
-// Горизонтальные полосы. rows: [{label, value, color, text}], max соответствует всей ширине, round даёт тонкую полосу на светлой дорожке
+// Горизонтальные полосы. rows: [{label, value, color, text, strong}], strong выделяет строку жирным, max соответствует всей ширине, round даёт тонкую полосу на светлой дорожке
 function barChart(rows, max, opts = {}) {
-  const line = opts.line != null ? `<div style="position:absolute;top:-3px;bottom:-3px;left:${(opts.line / max) * 100}%;border-left:2px dashed #5B6573"></div>` : "";
+  const line = opts.line != null ? `<div style="position:absolute;top:-3px;bottom:-3px;left:${(opts.line / max) * 100}%;border-left:2px dashed #69728A"></div>` : "";
   return `<div class="bars">${rows.map((r) => `
-    <div class="bar-row">
+    <div class="bar-row${r.strong ? " strong" : ""}">
       <div class="stack"><span>${esc(r.label)}</span>${r.note ? `<span class="sub">${esc(r.note)}</span>` : ""}</div>
       <div class="bar-track${opts.round ? " round" : ""}" style="height:${opts.height || 16}px;${opts.bg ? "background:#F0F2F5;border-radius:4px" : ""}">
         <div class="bar-fill" style="width:${Math.max(0, (r.value / max) * 100)}%;background:${r.color}"></div>${line}
@@ -62,24 +63,24 @@ function columnChart(rows, max, opts = {}) {
 function curveChart(series, opts) {
   const X = (x) => 30 + x * 260, Y = (y) => 180 - y * 160;
   const path = (pts) => pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(" ");
-  const extra = (opts.diag ? `<line x1="30" y1="180" x2="290" y2="20" stroke="#9AA8BA" stroke-dasharray="4 4"/>` : "")
-    + (opts.base != null ? `<line x1="30" y1="${Y(opts.base)}" x2="290" y2="${Y(opts.base)}" stroke="#9AA8BA" stroke-dasharray="4 4"/>` : "");
+  const extra = (opts.diag ? `<line x1="30" y1="180" x2="290" y2="20" stroke="#B4BDCC" stroke-dasharray="4 4"/>` : "")
+    + (opts.base != null ? `<line x1="30" y1="${Y(opts.base)}" x2="290" y2="${Y(opts.base)}" stroke="#B4BDCC" stroke-dasharray="4 4"/>` : "");
   const lines = series.map((s) => `<polyline points="${path(s.points)}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2}"/>`
     + (s.dots ? s.points.map(([x, y]) => `<circle cx="${X(x)}" cy="${Y(y)}" r="3.5" fill="${s.color}"/>`).join("") : "")).join("");
   // подписи осей: 0 и 1 у делений, название оси отдельно
   return `<svg viewBox="0 0 310 214" role="img" aria-label="${esc(opts.title)}" class="chart">
-    <line x1="30" y1="180" x2="290" y2="180" stroke="#C9D0DA"/><line x1="30" y1="20" x2="30" y2="180" stroke="#C9D0DA"/>
+    <line x1="30" y1="180" x2="290" y2="180" stroke="#D5DBE6"/><line x1="30" y1="20" x2="30" y2="180" stroke="#D5DBE6"/>
     ${extra}${lines}
-    <text x="30" y="192" font-size="9" fill="#5B6573" text-anchor="middle">0</text><text x="290" y="192" font-size="9" fill="#5B6573" text-anchor="middle">1</text>
-    <text x="24" y="183" font-size="9" fill="#5B6573" text-anchor="end">0</text><text x="24" y="23" font-size="9" fill="#5B6573" text-anchor="end">1</text>
-    <text x="160" y="208" font-size="10" fill="#5B6573" text-anchor="middle">${esc(opts.x)}</text>
-    <text x="30" y="12" font-size="10" fill="#5B6573">${esc(opts.y)}</text></svg>`;
+    <text x="30" y="192" font-size="9" fill="#69728A" text-anchor="middle">0</text><text x="290" y="192" font-size="9" fill="#69728A" text-anchor="middle">1</text>
+    <text x="24" y="183" font-size="9" fill="#69728A" text-anchor="end">0</text><text x="24" y="23" font-size="9" fill="#69728A" text-anchor="end">1</text>
+    <text x="160" y="208" font-size="10" fill="#69728A" text-anchor="middle">${esc(opts.x)}</text>
+    <text x="30" y="12" font-size="10" fill="#69728A">${esc(opts.y)}</text></svg>`;
 }
 
 // Каскад SHAP: от среднего клиента к прогнозу, каждая полоса начинается там, где закончилась предыдущая.
 // items: [{text, pp}] по убыванию влияния, pp в процентных пунктах; base и prob в долях
 function waterfall(items, base, prob) {
-  const W = 720, L = 250, R = 670, top = 34, H = 26, G = 32, n = items.length;
+  const W = 740, L = 250, R = 670, top = 34, H = 26, G = 32, n = items.length;
   // концы полос считаем снизу вверх: нижняя полоса стартует от среднего клиента
   let s = base * 100;
   const ends = [];
@@ -92,34 +93,36 @@ function waterfall(items, base, prob) {
   const bottom = top + n * G;
   let o = "";
   for (let t = lo; t <= hi; t += step) {
-    o += `<line x1="${x(t)}" y1="${top - 8}" x2="${x(t)}" y2="${bottom}" stroke="#E3E7ED"/>`
-      + `<text x="${x(t)}" y="${bottom + 18}" font-size="12" text-anchor="middle" fill="#5B6573">${t} %</text>`;
+    o += `<line x1="${x(t)}" y1="${top - 8}" x2="${x(t)}" y2="${bottom}" stroke="#EEF0F4"/>`
+      + `<text x="${x(t)}" y="${bottom + 18}" font-size="12" text-anchor="middle" fill="#69728A">${t} %</text>`;
   }
   // точка отсчёта внизу и итог сверху
-  o += `<line x1="${x(base * 100)}" y1="${top - 8}" x2="${x(base * 100)}" y2="${bottom + 4}" stroke="#5B6573" stroke-dasharray="3 3"/>`
-    + `<text x="${x(base * 100)}" y="${bottom + 36}" font-size="13" text-anchor="middle" fill="#5B6573">средний клиент ${Math.round(base * 100)} %</text>`
-    + `<line x1="${x(prob * 100)}" y1="${top - 14}" x2="${x(prob * 100)}" y2="${top + H}" stroke="#5B6573" stroke-dasharray="3 3"/>`
-    + `<text x="${x(prob * 100)}" y="${top - 18}" font-size="14" font-weight="600" text-anchor="${x(prob * 100) > R - 50 ? "end" : x(prob * 100) < L + 50 ? "start" : "middle"}" fill="#1F2733">прогноз ${fmtProb(prob)}</text>`;
+  o += `<line x1="${x(base * 100)}" y1="${top - 8}" x2="${x(base * 100)}" y2="${bottom + 4}" stroke="#69728A" stroke-dasharray="3 3"/>`
+    + `<text x="${x(base * 100)}" y="${bottom + 36}" font-size="13" text-anchor="middle" fill="#69728A">средний клиент ${Math.round(base * 100)} %</text>`
+    + `<line x1="${x(prob * 100)}" y1="${top - 14}" x2="${x(prob * 100)}" y2="${top + H}" stroke="#69728A" stroke-dasharray="3 3"/>`
+    + `<text x="${x(prob * 100)}" y="${top - 18}" font-size="14" font-weight="600" text-anchor="${x(prob * 100) > R - 50 ? "end" : x(prob * 100) < L + 50 ? "start" : "middle"}" fill="#27324A">прогноз ${fmtProb(prob)}</text>`;
   items.forEach((it, k) => {
     const y = top + k * G, [a, b] = ends[k];
     const l = x(Math.min(a, b)), r = x(Math.max(a, b)), w = r - l, tip = Math.min(7, w);
     const col = it.pp >= 0 ? COLORS.высокий : COLORS.минус;
-    o += `<text x="${L - 12}" y="${y + H / 2 + 4}" font-size="14" text-anchor="end" fill="#1B2430">${esc(it.text)}</text>`;
+    o += `<text x="${L - 12}" y="${y + H / 2 + 4}" font-size="14" text-anchor="end" fill="#27324A">${esc(it.text)}</text>`;
     if (w > 0.5) {
       const pts = it.pp >= 0
         ? `${l},${y} ${r - tip},${y} ${r},${y + H / 2} ${r - tip},${y + H} ${l},${y + H}`
         : `${r},${y} ${l + tip},${y} ${l},${y + H / 2} ${l + tip},${y + H} ${r},${y + H}`;
       o += `<polygon points="${pts}" fill="${col}" stroke="${col}" stroke-width="1.5" stroke-linejoin="round"/>`;
     } else {
-      o += `<line x1="${l}" y1="${y + 3}" x2="${l}" y2="${y + H - 3}" stroke="#9AA8BA"/>`;
+      o += `<line x1="${l}" y1="${y + 3}" x2="${l}" y2="${y + H - 3}" stroke="#B4BDCC"/>`;
     }
     // тонкая связка к началу следующей полосы
-    if (k < n - 1) o += `<line x1="${x(ends[k + 1][1])}" y1="${y + H}" x2="${x(ends[k + 1][1])}" y2="${y + G}" stroke="#9AA8BA" stroke-dasharray="2 2"/>`;
+    if (k < n - 1) o += `<line x1="${x(ends[k + 1][1])}" y1="${y + H}" x2="${x(ends[k + 1][1])}" y2="${y + G}" stroke="#B4BDCC" stroke-dasharray="2 2"/>`;
     const sign = it.pp > 0 ? "+" : it.pp < 0 ? "−" : "";
     const lab = `${sign}${Math.abs(it.pp).toFixed(1).replace(".", ",")} п.п.`;
+    // подпись снаружи полосы: у отрицательной слева, но если слева не хватает места до названий признаков, то справа
+    const right = it.pp >= 0 || l - 6 - lab.length * 7 < L + 4;
     o += w > 70
       ? `<text x="${(l + r) / 2}" y="${y + H / 2 + 4}" font-size="12" font-weight="600" text-anchor="middle" fill="#fff">${lab}</text>`
-      : `<text x="${it.pp >= 0 ? r + 6 : l - 6}" y="${y + H / 2 + 4}" font-size="12" font-weight="600" text-anchor="${it.pp >= 0 ? "start" : "end"}" fill="${it.pp === 0 ? "#5B6573" : it.pp > 0 ? "#9A3A31" : "#3F5F94"}">${lab}</text>`;
+      : `<text x="${right ? r + 6 : l - 6}" y="${y + H / 2 + 4}" font-size="12" font-weight="600" text-anchor="${right ? "start" : "end"}" fill="${it.pp === 0 ? "#69728A" : it.pp > 0 ? "#A8443A" : "#5A76B8"}">${lab}</text>`;
   });
   return `<svg class="wf" viewBox="0 0 ${W} ${bottom + 46}" role="img" aria-label="Каскад вкладов признаков от ${Math.round(base * 100)} % до ${fmtProb(prob)}">${o}</svg>`;
 }
